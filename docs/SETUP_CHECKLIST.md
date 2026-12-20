@@ -34,6 +34,8 @@ The WhatsApp relay needs nothing more: it uses the bot and your owner chat id.
 ## 4. Check, preview, go live
 
 - [ ] **Actions → post → Run workflow**, `mode = check` → every configured row ✅ (❌ rows say what to fix).
+- [ ] On that run's page, download **post-preview** (bottom, under Artifacts), unzip, open `index.html`: every
+      post for today's 3 slots on every platform, and the Instagram cards. Check one reads right.
 - [ ] `mode = post`, `dry_run = true` → the log shows each post's full text. Read one.
 - [ ] `dry_run = false`, `platforms = discord,telegram` → the posts appear (use test channels first if you prefer).
 - [ ] Leave it: the schedule posts at 09:00, 13:00 and 18:00 IST.

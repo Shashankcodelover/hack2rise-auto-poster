@@ -13,6 +13,15 @@ brand:
   accent: "#B4532A"     # card stamp / highlights (rust)
   hashtags: [Hack2Rise, RiseThisSem]   # max 2 used, only on LinkedIn / Instagram / Mastodon / Bluesky
 
+card:               # the 1080x1080 Instagram image used when an event has no poster of its own
+  theme: vibrant    # vibrant = bright night-sky card (default) | ticket = calm paper ticket (brand colours above)
+  colors:           # vibrant theme only; any you leave out keep these defaults
+    bg: "#15123A"       # midnight (top-left of the gradient)
+    bg2: "#3B1E8C"      # violet (bottom-right)
+    accent: "#FF7A1A"   # saffron: deadline badge, labels, arrow
+    pop: "#FF3D7F"      # pink: "closing soon" badge and glow
+    text: "#FFFFFF"
+
 timezone: Asia/Kolkata   # label for logs; all stored timestamps are UTC
 
 poster:             # the item's own image (sheet column "poster"/"image_url", or the RSS image)

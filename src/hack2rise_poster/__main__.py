@@ -1,4 +1,4 @@
-"""CLI: run | dry-run | test-credentials | health | token-issued."""
+"""CLI: run | dry-run | preview | test-credentials | health | token-issued."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import requests
 
@@ -236,6 +237,18 @@ def cmd_test_credentials(cfg, session: requests.Session | None = None) -> int:
     return 1 if any(status == "FAIL" for _, status, _ in rows) else 0
 
 
+def cmd_preview(cfg, out: str | None, source_file: str | None, use_ai: bool) -> int:
+    from .preview import build_preview
+
+    try:
+        page = build_preview(cfg, Path(out) if out else None, source_file=source_file, use_ai=use_ai)
+    except SourceError as exc:
+        log.error("source failed: %s", redact(exc))
+        return 1
+    print(f"\nPreview written: {page}\nOpen it in a browser. Nothing was posted.\n")
+    return 0
+
+
 def cmd_token_issued(cfg, platform: str, when: str | None) -> int:
     secret = dict(TOKEN_SECRETS)[platform]
     token = env(secret)
@@ -267,6 +280,11 @@ def main(argv: list[str] | None = None) -> int:
     _add_run_args(run_parser)
     run_parser.add_argument("--dry-run", action="store_true", help="log payloads, post nothing")
     _add_run_args(sub.add_parser("dry-run", help="same as run --dry-run"))
+    preview_parser = sub.add_parser("preview", help="write preview/index.html: every post for every slot")
+    preview_parser.add_argument("--source-file", default=None, help="local RSS/CSV file instead of the configured URL")
+    preview_parser.add_argument("--out", default=None, help="output folder (default: preview/)")
+    preview_parser.add_argument("--ai", action="store_true", help="ask Gemini as a live run would (needs the key)")
+    preview_parser.add_argument("-v", "--verbose", action="store_true")
     sub.add_parser("test-credentials", help="check every configured platform without posting")
     sub.add_parser("health", help="token expiry warnings + heartbeat")
     token_parser = sub.add_parser("token-issued", help="record when you created a LinkedIn/Instagram token")
@@ -281,6 +299,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command in ("run", "dry-run"):
             dry = args.command == "dry-run" or args.dry_run
             return run(cfg, slot=args.slot, dry_run=dry, platforms=args.platforms, source_file=args.source_file)
+        if args.command == "preview":
+            return cmd_preview(cfg, args.out, args.source_file, args.ai)
         if args.command == "test-credentials":
             return cmd_test_credentials(cfg)
         if args.command == "health":
@@ -298,7 +318,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def _alert(cfg: Config | None, args: argparse.Namespace, text: str) -> None:
     """Best-effort owner alert for a run that could not finish. Never raises; silent in dry runs."""
-    dry = args.command == "dry-run" or getattr(args, "dry_run", False) or args.command == "token-issued"
+    dry = args.command in ("dry-run", "token-issued", "preview") or getattr(args, "dry_run", False)
     if cfg is None or dry:
         return
     try:

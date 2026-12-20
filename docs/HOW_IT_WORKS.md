@@ -33,7 +33,7 @@ Nobody types anything at post time. You keep the sheet up to date; the clock doe
 | Trigger | Where | What it does |
 |---|---|---|
 | **Schedule**, 3 times a day | `.github/workflows/post.yml` | 03:30 UTC = **09:00 IST → slot 1**, 07:30 UTC = **13:00 IST → slot 2**, 12:30 UTC = **18:00 IST → slot 3**. Always posts for real. |
-| **Run workflow** button | GitHub → **Actions → post** | `mode = check` tests every credential, the sheet and poster links (posts nothing). `mode = post` with `slot`, `dry_run` (true = only show) and `platforms` (e.g. `discord,telegram`). |
+| **Run workflow** button | GitHub → **Actions → post** | `mode = check` tests every credential, the sheet and poster links, and attaches a **post-preview** page with every post for all 3 slots (posts nothing). `mode = post` with `slot`, `dry_run` (true = only show) and `platforms` (e.g. `discord,telegram`). |
 | **Weekly health check** | `.github/workflows/health.yml` (Mondays) | Warns you on Telegram 7 days before LinkedIn/Instagram tokens expire, refreshes the Instagram token if `GH_PAT` is set, and makes a small heartbeat commit so GitHub never pauses the schedule. |
 | **CI** on every push | `.github/workflows/ci.yml` | Runs the test suite, code lint and workflow lint. A green ✅ means the code is healthy. |
 
@@ -245,9 +245,10 @@ Who would you build this with? Tag your teammates.
 #SIH2026 #Hack2Rise
 ```
 
-### Instagram: the poster (or the ticket card) + caption
+### Instagram: the poster (or the Hack2Rise card) + caption
 Links are not clickable in captions, so it says "link in bio". Without a poster, the image is the generated
-Hack2Rise ticket card (`docs/sample-card.jpg`).
+Hack2Rise card (`docs/sample-card.jpg`: the bright `vibrant` look by default, or the paper `ticket` look
+with `card.theme: ticket` in `config.yaml`).
 ```text
 Today's #1 pick on Hack2Rise 🔥
 
@@ -348,7 +349,8 @@ then the title is shortened. The event link is never dropped.
 |---|---|---|
 | **0. Code** | Push to GitHub, open **Actions** | `ci` is green ✅ |
 | **1. Credentials** | Run workflow → `mode = check` | ✅ for each configured platform, Gemini, the sheet and today's posters; ❌ rows say what to fix |
-| **2. Preview** | Run workflow → `mode = post`, `dry_run = true` | `[dry-run] <platform> payload …` with the full text for every enabled platform. Nothing posted. |
+| **2. Preview** | Same `mode = check` run → download **post-preview** | `index.html`: every post for the 3 slots on every platform (AI text if the key works), the Instagram cards, and the events skipped because registration closed. Nothing posted. |
+| **2b. Dry run** | Run workflow → `mode = post`, `dry_run = true` | `[dry-run] <platform> payload …` with the exact payload for every enabled platform. Nothing posted. |
 | **3. Real post** | `dry_run = false`, `platforms = discord,telegram` | The posts appear. `state/posted_log.json` gets new lines ("chore: state [skip ci]"). |
 | **4. WhatsApp relay** | Same with `platforms = whatsapp` | "📲 WhatsApp ready" in your Telegram; the button opens WhatsApp with the text typed |
 | **5. Duplicate guard** | Run level 3 again with the same slot | It posts the **next** event, never the same one twice |

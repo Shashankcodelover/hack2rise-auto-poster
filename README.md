@@ -25,9 +25,10 @@ cron (3x/day) -> read Google Sheet (or RSS) -> drop events whose registration cl
   -> WhatsApp-ready message to your Telegram -> save state -> commit
 ```
 
-<img src="docs/sample-card.jpg" width="360" alt="Instagram title card in the Hack2Rise ticket style">
+<img src="docs/sample-card.jpg" width="360" alt="Instagram card in the vibrant Hack2Rise style"> <img src="docs/sample-card-ticket.jpg" width="360" alt="Instagram card in the ticket style">
 
-*The Instagram card made when an event has no poster of its own (`docs/sample-card.jpg`).*
+*The Instagram card made when an event has no poster of its own: `vibrant` (default, left) or `ticket`
+(`card.theme` in `config.yaml`).*
 
 **Start here:** [docs/SETUP_CHECKLIST.md](docs/SETUP_CHECKLIST.md) is a tick-list of every step and secret.
 [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) explains the whole flow with real example posts.
@@ -119,7 +120,7 @@ Needs only `TELEGRAM_BOT_TOKEN` + `TELEGRAM_OWNER_CHAT_ID`.
    (Facebook Login path: the account must be linked to a Facebook Page; use a long-lived token with `instagram_basic` +
    `instagram_content_publish` and leave `IG_API_HOST` empty.)
 4. `config.yaml` → `platforms.instagram.enabled: true`. **The repo must be public.**
-- The image is the event poster (fitted to Instagram's 4:5 – 1.91:1), or the Hack2Rise ticket card when there is none.
+- The image is the event poster (fitted to Instagram's 4:5 – 1.91:1), or the Hack2Rise card when there is none.
 - **Token lasts 60 days.** The health check warns 7 days before. Optional auto-refresh (Instagram Login tokens only):
   a fine-grained GitHub token with **Secrets: Read and write** on this repo → secret `GH_PAT`.
 - If posting fails with *Page Publishing Authorization*, complete PPA for the linked Facebook Page in Meta Business Suite.
@@ -149,7 +150,9 @@ Not built: the free X API is too limited for reliable posting. The adapter alway
 ## Testing
 
 **On GitHub (recommended):** Actions → **post** → **Run workflow**:
-1. `mode = check`: a ✅/❌ table for every credential, Gemini, the sheet and today's posters. Posts nothing.
+1. `mode = check`: a ✅/❌ table for every credential, Gemini, the sheet and today's posters, plus a
+   **post-preview** download (bottom of the run page): one web page with every post for all 3 slots on every
+   platform, and the Instagram cards. Posts nothing.
 2. `mode = post`, `dry_run = true` (default): shows every post it *would* send in the log. Sends nothing.
 3. `dry_run = false`, `platforms = discord,telegram`, aimed at private test channels first.
 4. Then let the schedule run. Each run has a summary table (platform, status, AI or template).
@@ -159,6 +162,7 @@ Not built: the free X API is too limited for reliable posting. The adapter alway
 pip install -e ".[dev]"
 cp .env.example .env            # fill in what you have; .env is never committed
 python -m hack2rise_poster dry-run --slot 1 --source-file fixtures/sample_sheet.csv   # zero credentials needed
+python -m hack2rise_poster preview --source-file fixtures/sample_sheet.csv  # preview/index.html: every post, every slot
 python -m hack2rise_poster test-credentials           # green/red table, posts nothing
 python -m hack2rise_poster run --slot 1 --platforms discord   # real post
 pytest -q && ruff check .
@@ -174,6 +178,8 @@ pytest -q && ruff check .
 | Change the no-AI posts | `memory/templates/<platform>.j2` |
 | Turn a platform on or off | `config.yaml` → `platforms.<name>.enabled` |
 | Call to action, tagline, colours, hashtags | `config.yaml` → `brand` |
+| Instagram card look (vibrant / ticket) and its colours | `config.yaml` → `card` |
+| See every post before it goes out | Run workflow → `mode = check` → download **post-preview** |
 | Record an older token's real issue date | `python -m hack2rise_poster token-issued linkedin 2026-12-01` |
 
 ## Troubleshooting
@@ -201,7 +207,8 @@ pytest -q && ruff check .
   limits and the invented-facts check (amounts and dates must appear in the sheet row).
 - **Discord** sends `allowed_mentions: {parse: []}` so sheet text can never ping `@everyone`.
 - **Token expiry** is tracked from the first day the poster sees a token (a short fingerprint, never the token itself).
-- **Fonts:** the card uses Newsreader and IBM Plex, bundled under the SIL Open Font License (`src/hack2rise_poster/fonts/`).
+- **Fonts:** the card uses Gabarito, Newsreader and IBM Plex, bundled under the SIL Open Font License
+  (`src/hack2rise_poster/fonts/`). Characters Gabarito lacks (such as ₹) are drawn from IBM Plex automatically.
 - **Card cleanup:** cards in `docs/cards/` accumulate (~130 KB each, only for events without a poster). Delete old ones anytime.
 
 ## What only your real accounts can confirm

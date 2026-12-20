@@ -214,6 +214,8 @@ def test_card_uses_bundled_brand_fonts_and_shows_facts(cfg, event, tmp_path):
         assert (FONT_DIR / bundled).is_file(), bundled
         assert isinstance(_font(role, 40), ImageFont.FreeTypeFont)
     assert (FONT_DIR / "OFL-Newsreader.txt").is_file() and (FONT_DIR / "OFL-IBMPlex.txt").is_file()
+    assert (FONT_DIR / "OFL-Gabarito.txt").is_file()
+    cfg.data.setdefault("card", {})["theme"] = "ticket"
     with Image.open(make_card(event, cfg, tmp_path, now=NOW)) as image:
         assert image.size == (1080, 1080)
         # the rust stamp and fact labels put accent-coloured pixels on the ticket

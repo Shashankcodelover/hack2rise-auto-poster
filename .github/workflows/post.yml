@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "post = run the poster; check = test every credential, the sheet and poster links (posts nothing)"
+        description: "post = run the poster; check = test every credential, the sheet and poster links, and build a preview of every post (posts nothing)"
         type: choice
         options: ["post", "check"]
         default: "post"
@@ -117,6 +117,21 @@ jobs:
         if: env.MODE == 'check'
         timeout-minutes: 5
         run: python -m hack2rise_poster test-credentials
+
+      # Every post for today's 3 slots on one page, plus the Instagram cards (download it from the run page).
+      - name: Build post preview
+        if: always() && env.MODE == 'check'
+        timeout-minutes: 5
+        run: python -m hack2rise_poster preview --ai
+
+      - name: Upload post preview
+        if: always() && env.MODE == 'check'
+        uses: actions/upload-artifact@v7
+        with:
+          name: post-preview
+          path: preview/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Post
         if: env.MODE == 'post'
