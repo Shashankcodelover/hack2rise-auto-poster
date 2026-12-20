@@ -1,0 +1,100 @@
+# TechPulse Auto-Poster settings. No secrets here: they live in GitHub Secrets (or a local .env).
+# Every platform is optional: enabled: true + its secrets present = it posts. Otherwise it is skipped.
+
+brand:
+  name: TechPulse
+  site_url: https://final-techpullse.vercel.app   # allowed as a second link (call to action)
+  tagline: Hackathons, deadlines & dev tools for students
+  color: "#4F46E5"      # card background (indigo)
+  accent: "#22D3EE"     # card accent (cyan)
+  hashtags: [TechPulse, StudentDevs]   # max 2 used, only on LinkedIn / Instagram / Mastodon
+
+timezone: Asia/Kolkata   # label for logs; all stored timestamps are UTC
+
+poster:             # the item's own image (sheet column "poster"/"image_url", or the RSS image)
+  enabled: true     # false = never download posters (text-only posts, Instagram uses the title card)
+  max_download_mb: 15
+  timeout: 20       # seconds; a slow or broken poster link only means "post without the poster"
+
+source:
+  type: auto        # auto = sheet_csv if SHEET_CSV_URL is set, else rss (SOURCE_URL)
+  top_n: 3          # slot k posts ranked item k of the top 3
+  max_items: 10     # fallback reaches down to this rank when 1..3 were already posted
+  timeout: 20
+
+slots:              # labels only; the real times are the cron lines in .github/workflows/post.yml
+  1: "09:00 IST"
+  2: "13:00 IST"
+  3: "18:00 IST"
+
+ai:
+  enabled: true     # free Gemini tier only; any failure falls back to templates (no cost, no network)
+  # Tried in order, then templates. Model names change often: edit freely.
+  models: ["gemini-3.5-flash", "gemini-3.1-flash-lite"]
+  timeout: 45
+
+platforms:
+  discord:
+    enabled: true
+    username: TechPulse
+    max_chars: 2000
+    max_hashtags: 0
+    attach_poster: true           # uploaded with the message; refused image -> text only
+  telegram:
+    enabled: true
+    parse_mode: HTML
+    disable_web_page_preview: false
+    max_chars: 4096
+    max_hashtags: 0
+    attach_poster: true           # photo + caption; the text is then kept within caption_limit
+    caption_limit: 1024           # Telegram's photo caption limit
+  whatsapp:                     # relay: ready-to-send text to the owner's Telegram
+    enabled: true
+    max_chars: 1500
+    max_hashtags: 0
+    attach_poster: true           # poster sent to you first, ready to forward
+  linkedin:
+    enabled: false
+    # "auto" = the YYYYMM from two months ago (LinkedIn keeps each version ~1 year).
+    # Pin a value like "202510" if you prefer. "auto" also tries 3, 4 and 6 months back when one is refused.
+    version: auto
+    max_chars: 2800                 # LinkedIn allows 3000; escaping adds a few characters
+    max_hashtags: 2
+    attach_poster: true           # Images API upload; any image problem -> text-only post
+  instagram:
+    enabled: false
+    api_host: graph.facebook.com    # IG_API_HOST secret overrides; graph.instagram.com for Instagram Login
+    api_version: v23.0              # IG_API_VERSION secret overrides
+    max_chars: 2200
+    max_hashtags: 2
+    poll_timeout: 60
+    poll_interval: 2
+    require_url: false              # links are not clickable in captions ("link in bio")
+    use_poster: true                # poster fitted to 4:5..1.91:1; false (or no poster) = generated title card
+  bluesky:
+    enabled: false
+    service: https://bsky.social
+    max_chars: 300
+    max_hashtags: 2
+    attach_poster: true           # image embed (under 1 MB); without it a link card is shown
+  mastodon:
+    enabled: false
+    max_chars: 500                  # replaced by the instance's own limit when it can be read
+    max_hashtags: 2
+    attach_poster: true
+  x:
+    enabled: false                  # not built: free X API is too restricted
+
+http:
+  max_attempts: 3
+  backoff_base: 1.0
+  timeout: 20
+  max_retry_wait: 60    # longest wait on a rate limit before giving up on that platform for this run
+
+state:
+  max_log_entries: 500
+
+tokens:
+  warn_days_before_expiry: 7
+  linkedin_lifetime_days: 60
+  instagram_lifetime_days: 60

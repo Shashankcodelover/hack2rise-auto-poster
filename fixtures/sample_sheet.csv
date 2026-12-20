@@ -1,0 +1,7 @@
+rank,title,url,summary,image_url
+3,Hacktoberfest-style winter sprint: 25 beginner-friendly issues,https://final-techpullse.vercel.app/open-source/winter-sprint,Curated good-first-issue tasks in React and FastAPI.,
+1,Smart India Hackathon 2026: internal round registrations open,https://final-techpullse.vercel.app/hackathons/sih-2026,"Teams of 6 can register for the college-level round. Winners get ₹1,00,000 per problem statement.",https://images.example.org/sih-2026.jpg
+2,Google Cloud gives students $300 in free credits,https://final-techpullse.vercel.app/tools/gcp-student-credits,"Host your demo, run Gemini API experiments and deploy a portfolio.",
+5,CIE clash checker covers VTU 2026-27,https://final-techpullse.vercel.app/academic-shield,See which hackathons clash with CIE-1 and CIE-2.,
+4,WeMakeDevs Festive Hacks: win a trip to Berlin,https://final-techpullse.vercel.app/hackathons/festive-hacks,One-day in-person hackathon at BIEC Bengaluru.,
+x,Row with a broken rank,https://final-techpullse.vercel.app/broken,This row is skipped.,

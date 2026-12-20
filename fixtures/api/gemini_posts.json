@@ -1,0 +1,11 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [{"text": "__POSTS_JSON__"}]
+      },
+      "finishReason": "STOP"
+    }
+  ]
+}

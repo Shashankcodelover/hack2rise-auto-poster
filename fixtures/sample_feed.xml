@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>TechPulse: top picks for student builders</title>
+    <link>https://final-techpullse.vercel.app</link>
+    <description>Hackathons, deadlines and developer tools for engineering students.</description>
+    <item>
+      <title>Smart India Hackathon 2026: internal round registrations open</title>
+      <link>https://final-techpullse.vercel.app/hackathons/sih-2026</link>
+      <description><![CDATA[<p>Teams of <b>6</b> (at least one woman) can register for the college-level round. Problem statements from 50+ ministries. Winners get &#8377;1,00,000 per problem statement.</p>]]></description>
+      <pubDate>Fri, 11 Dec 2026 04:30:00 GMT</pubDate>
+      <media:content url="https://images.example.org/sih-2026.jpg" medium="image" type="image/jpeg"/>
+    </item>
+    <item>
+      <title>Google Cloud gives students $300 in free credits: how to claim</title>
+      <link>https://final-techpullse.vercel.app/tools/gcp-student-credits</link>
+      <description>Use the credits to host your hackathon demo, run Gemini API experiments and deploy a portfolio. Needs a college email.</description>
+      <pubDate>Fri, 11 Dec 2026 02:00:00 GMT</pubDate>
+      <enclosure url="https://images.example.org/gcp.png" type="image/png" length="1024"/>
+    </item>
+    <item>
+      <title>Hacktoberfest-style winter sprint: 25 beginner-friendly open-source issues</title>
+      <link>https://final-techpullse.vercel.app/open-source/winter-sprint</link>
+      <description><![CDATA[Curated <code>good-first-issue</code> tasks in React, FastAPI and Next.js. <img src="https://images.example.org/oss.jpg" alt="open source"/> Ship your first PR before semester exams.]]></description>
+      <pubDate>Thu, 10 Dec 2026 12:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>WeMakeDevs Festive Hacks: win a trip to Berlin</title>
+      <link>https://final-techpullse.vercel.app/hackathons/festive-hacks</link>
+      <description>One-day in-person hackathon at BIEC Bengaluru. Teams of 1 to 4. Free registration.</description>
+      <pubDate>Thu, 10 Dec 2026 08:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>CIE clash checker now covers VTU 2026-27 calendar</title>
+      <link>https://final-techpullse.vercel.app/academic-shield</link>
+      <description>See which hackathons clash with CIE-1, CIE-2 and lab internals before you register.</description>
+      <pubDate>Wed, 09 Dec 2026 10:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Budget-capped LLM sandbox for hackathon teams</title>
+      <link>https://final-techpullse.vercel.app/llm-sandbox</link>
+      <description>Virtual keys with hard caps so a midnight bug never burns your credits.</description>
+      <pubDate>Tue, 08 Dec 2026 10:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

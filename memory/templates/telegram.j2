@@ -1,0 +1,14 @@
+🔥 <b>{{ rank_label | e }}</b>
+
+<b>{{ item.title | e }}</b>
+{% if summary %}
+
+{{ summary | e }}
+{% endif %}
+
+👉 {{ item.url | e }}
+{% if brand.site_url %}
+
+🎓 {{ brand.name | e }}: {{ brand.tagline | e }}
+{{ brand.site_url | e }}
+{% endif %}
