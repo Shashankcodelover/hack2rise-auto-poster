@@ -86,6 +86,11 @@ jobs:
           fi
           case "$slot" in 1|2|3) ;; *) slot=1 ;; esac
           case "$mode" in post|check) ;; *) mode=post ;; esac
+          # Before setup there is no sheet: scheduled runs stop here quietly instead of failing 3 times a day.
+          if [ "$EVENT_NAME" = "schedule" ] && [ -z "$SHEET_CSV_URL" ] && [ -z "$SOURCE_URL" ]; then
+            mode=idle
+            echo "::notice::No SHEET_CSV_URL or SOURCE_URL secret yet: nothing to post. See docs/SETUP_CHECKLIST.md."
+          fi
           case "$dry" in true|false) ;; *) dry=true ;; esac
           # Keep only safe characters from the free-text input.
           platforms="$(printf '%s' "$INPUT_PLATFORMS" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z,')"
