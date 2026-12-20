@@ -155,9 +155,14 @@ def _bash() -> str | None:
 @pytest.mark.parametrize(
     ("event", "inputs", "expected"),
     [
-        ("schedule", {"SCHEDULE": "30 3 * * *"}, {"SLOT": "1", "MODE": "post", "DRY_RUN": "false"}),
-        ("schedule", {"SCHEDULE": "30 7 * * *"}, {"SLOT": "2", "MODE": "post", "DRY_RUN": "false"}),
-        ("schedule", {"SCHEDULE": "30 12 * * *", "INPUT_DRY_RUN": "true"}, {"SLOT": "3", "DRY_RUN": "false"}),
+        ("schedule", {"SCHEDULE": "30 3 * * *", "SHEET_CSV_URL": "https://x"},
+         {"SLOT": "1", "MODE": "post", "DRY_RUN": "false"}),
+        ("schedule", {"SCHEDULE": "30 7 * * *", "SOURCE_URL": "https://x"},
+         {"SLOT": "2", "MODE": "post", "DRY_RUN": "false"}),
+        ("schedule", {"SCHEDULE": "30 7 * * *"}, {"SLOT": "2", "MODE": "idle"}),  # no sheet yet: stop quietly
+        ("workflow_dispatch", {"INPUT_MODE": "post"}, {"MODE": "post"}),  # manual runs never go idle
+        ("schedule", {"SCHEDULE": "30 12 * * *", "INPUT_DRY_RUN": "true", "SHEET_CSV_URL": "https://x"},
+         {"SLOT": "3", "DRY_RUN": "false"}),
         ("workflow_dispatch", {}, {"SLOT": "1", "MODE": "post", "DRY_RUN": "true", "PLATFORMS": ""}),
         (
             "workflow_dispatch",
@@ -183,7 +188,8 @@ def test_post_workflow_resolve_script_runs(tmp_path, event, inputs, expected):
     script = next(s["run"] for s in steps if s.get("name") == "Resolve slot and mode")
     env_file = tmp_path / "github_env"
     env_file.write_text("", encoding="utf-8")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("INPUT_")}
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("INPUT_") and k not in ("SHEET_CSV_URL", "SOURCE_URL")}
     env.update({"EVENT_NAME": event, "SCHEDULE": "", "GITHUB_ENV": env_file.as_posix(), **inputs})
     proc = subprocess.run([bash, "-e", "-c", script], env=env, capture_output=True, text=True, timeout=30)
     assert proc.returncode == 0, proc.stderr
