@@ -168,7 +168,7 @@ class LinkedInAdapter(Adapter):
             "isReshareDisabledByAuthor": False,
         }
         if image_urn:
-            alt = str(post.meta.get("title") or "TechPulse poster")[:300]
+            alt = str(post.meta.get("title") or "Hack2Rise poster")[:300]
             body["content"] = {"media": {"id": image_urn, "altText": alt}}
         return body
 

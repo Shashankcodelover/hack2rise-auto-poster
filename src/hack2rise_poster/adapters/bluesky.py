@@ -94,7 +94,7 @@ class BlueskyAdapter(Adapter):
         }
 
     def image_embed(self, post: Post, blob: dict[str, Any], size: tuple[int, int] | None) -> dict[str, Any]:
-        image: dict[str, Any] = {"alt": str(post.meta.get("title") or "TechPulse poster")[:1000], "image": blob}
+        image: dict[str, Any] = {"alt": str(post.meta.get("title") or "Hack2Rise poster")[:1000], "image": blob}
         if size and size[0] > 0 and size[1] > 0:
             image["aspectRatio"] = {"width": size[0], "height": size[1]}
         return {"$type": "app.bsky.embed.images", "images": [image]}

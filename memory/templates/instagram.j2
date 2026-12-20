@@ -1,12 +1,21 @@
-{{ rank_label }} 🔥
+{% if urgent %}⏰ Closing soon · {% endif %}{{ rank_label }} on {{ brand.name }} 🔥
 
 {{ item.title }}
 {% if summary %}
 
 {{ summary }}
 {% endif %}
+{% if fact_lines %}
 
-🔗 Full details: link in bio
+{% for emoji, text in fact_lines %}
+{{ emoji }} {{ text }}
+{% endfor %}
+{% endif %}
+
+🔗 {{ "Register" if is_event else "Full details" }}: link in bio
+{% if cta %}
+🎯 {{ brand.name }}: {{ cta }}
+{% endif %}
 💾 Save this and send it to your hackathon squad.
 {% if hashtag_line %}
 

@@ -3,9 +3,9 @@ import json
 import pytest
 from conftest import FIXTURES
 
-from techpulse_poster.select import select_item
-from techpulse_poster.sources import parse_rss
-from techpulse_poster.state import State, StateError
+from hack2rise_poster.select import select_item
+from hack2rise_poster.sources import parse_rss
+from hack2rise_poster.state import State, StateError
 
 PLATFORMS = ["discord", "telegram"]
 

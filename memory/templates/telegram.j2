@@ -1,14 +1,19 @@
-🔥 <b>{{ rank_label | e }}</b>
+{% if urgent %}⏰ <b>Closing soon</b> · {% endif %}🔥 <b>{{ rank_label | e }}</b> on {{ brand.name | e }}
 
 <b>{{ item.title | e }}</b>
 {% if summary %}
 
 {{ summary | e }}
 {% endif %}
+{% if fact_lines %}
 
-👉 {{ item.url | e }}
+{% for emoji, text in fact_lines %}
+{{ emoji }} {{ text | e }}
+{% endfor %}
+{% endif %}
+
+👉 {{ link_label }}: {{ item.url | e }}
 {% if brand.site_url %}
 
-🎓 {{ brand.name | e }}: {{ brand.tagline | e }}
-{{ brand.site_url | e }}
+🎯 {{ cta | e }}: {{ brand.site_url | e }}
 {% endif %}

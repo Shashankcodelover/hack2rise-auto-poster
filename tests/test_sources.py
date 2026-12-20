@@ -2,9 +2,9 @@ import pytest
 import responses
 from conftest import FIXTURES
 
-from techpulse_poster.config import ConfigError
-from techpulse_poster.models import item_id_for
-from techpulse_poster.sources import SourceError, fetch_items, parse_rss, parse_sheet_csv, resolve_source
+from hack2rise_poster.config import ConfigError
+from hack2rise_poster.models import item_id_for
+from hack2rise_poster.sources import SourceError, fetch_items, parse_rss, parse_sheet_csv, resolve_source
 
 
 def test_rss_fixture_gives_ranked_items_with_images():

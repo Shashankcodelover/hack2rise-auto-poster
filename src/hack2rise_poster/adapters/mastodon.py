@@ -67,7 +67,7 @@ class MastodonAdapter(Adapter):
             f"{self.base_url()}/api/v2/media",
             idempotent=True,  # unattached media is cleaned up by the server
             headers=self.auth(),
-            data={"description": str(post.meta.get("title") or "TechPulse poster")[:1500]},
+            data={"description": str(post.meta.get("title") or "Hack2Rise poster")[:1500]},
             files={"file": ("poster.jpg", data, "image/jpeg")},
             timeout=max(float(self.cfg.get("http.timeout", 20)), 60),
         )

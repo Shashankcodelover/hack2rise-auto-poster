@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "techpulse-poster"
+name = "hack2rise-poster"
 version = "1.0.0"
-description = "Posts the daily TechPulse top 3 to Discord, Telegram, LinkedIn, Instagram, Bluesky and Mastodon, with a WhatsApp relay."
+description = "Promotes the day's top Hack2Rise events on Discord, Telegram, LinkedIn, Instagram, Bluesky and Mastodon, with a WhatsApp relay."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -21,10 +21,13 @@ dependencies = [
 dev = ["pytest>=8,<10", "responses>=0.25,<1", "ruff>=0.17,<0.18"]
 
 [project.scripts]
-techpulse-poster = "techpulse_poster.__main__:main"
+hack2rise-poster = "hack2rise_poster.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+hack2rise_poster = ["fonts/*.ttf", "fonts/*.txt", "fonts/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

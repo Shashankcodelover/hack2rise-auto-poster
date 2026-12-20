@@ -12,7 +12,7 @@ from .adapters.base import SleepFn, make_session
 from .adapters.telegram import TelegramClient
 from .config import Config, env, redact
 
-log = logging.getLogger("techpulse_poster")
+log = logging.getLogger("hack2rise_poster")
 
 
 class Notifier:

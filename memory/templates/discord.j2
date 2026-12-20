@@ -1,13 +1,19 @@
-🔥 **{{ rank_label }}** · {{ brand.name }} for student builders
+{% if urgent %}⏰ **Closing soon** · {% endif %}🔥 **{{ rank_label }}** on {{ brand.name }}
 
 **{{ item.title }}**
 {% if summary %}
 
 {{ summary }}
 {% endif %}
+{% if fact_lines %}
 
-👉 {{ item.url }}
+{% for emoji, text in fact_lines %}
+{{ emoji }} {{ text }}
+{% endfor %}
+{% endif %}
+
+👉 {{ link_label }}: {{ item.url }}
 {% if brand.site_url %}
 
-🎓 More hackathons, deadlines & dev tools: <{{ brand.site_url }}>
+🎯 {{ cta }}: <{{ brand.site_url }}>
 {% endif %}

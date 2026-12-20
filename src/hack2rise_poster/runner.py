@@ -18,6 +18,7 @@ from .adapters.base import SleepFn, make_session
 from .ai import AIWriter
 from .card import PosterError, PosterSet, make_instagram_image, prepare_poster
 from .config import Config, ConfigError, env, install_redaction, redact
+from .facts import open_items
 from .models import Item, Post, Result
 from .notify import Notifier
 from .render import Renderer
@@ -26,7 +27,7 @@ from .sources import SourceError, fetch_items
 from .state import State
 from .validate import PlatformSpec, parse_banned_phrases, spec_for, validate_post
 
-log = logging.getLogger("techpulse_poster")
+log = logging.getLogger("hack2rise_poster")
 
 TOKEN_SECRETS = (("linkedin", "LINKEDIN_ACCESS_TOKEN"), ("instagram", "IG_ACCESS_TOKEN"))
 
@@ -259,7 +260,7 @@ def write_step_summary(slot: int, item: Item | None, results: list[Result], post
     if not path:
         return
     icons = {"ok": "✅", "failed": "❌", "skipped": "⏭️", "dry_run": "🧪"}
-    lines = [f"## TechPulse slot {slot}"]
+    lines = [f"## Hack2Rise slot {slot}"]
     if item:
         lines.append(f"**Item:** [{item.title}]({item.url})")
     lines += ["", "| Platform | Status | Text from | Detail |", "|---|---|---|---|"]
@@ -305,7 +306,7 @@ def run(
     state = State(cfg.root, max_entries=int(cfg.get("state.max_log_entries", 500)))
     notifier = Notifier(cfg, session, dry_run, sleep)
     mode = "DRY RUN" if dry_run else "LIVE"
-    log.info("TechPulse poster: slot %d (%s), %s", slot, cfg.slot_label(slot), mode)
+    log.info("Hack2Rise poster: slot %d (%s), %s", slot, cfg.slot_label(slot), mode)
 
     order = {cls.name: i for i, cls in enumerate(ADAPTER_CLASSES)}
     results: list[Result] = []
@@ -329,6 +330,16 @@ def run(
         write_step_summary(slot, None, results, {})
         return 1
 
+    items, closed = open_items(items, now)
+    for gone in closed:
+        log.info("skipped (registration closed %s): %s", gone.deadline.isoformat() if gone.deadline else "?",
+                 gone.title)
+    items = items[: int(cfg.get("source.max_items", 10))]
+    if not items:
+        log.info("nothing to post: every item in the source has a registration deadline in the past")
+        write_step_summary(slot, None, results, {})
+        return 0
+
     item = select_item(
         items, slot, [a.name for a in participating], state, top_n, int(cfg.get("source.max_items", 10))
     )
@@ -342,7 +353,7 @@ def run(
     attempted = 0
     succeeded = 0
     save_failed = False
-    work_dir = Path(tempfile.mkdtemp(prefix="techpulse-poster-"))
+    work_dir = Path(tempfile.mkdtemp(prefix="hack2rise-poster-"))
     try:
         to_publish: list[Adapter] = []
         for adapter in participating:
@@ -361,7 +372,7 @@ def run(
                 poster = get_poster(cfg, item, session, dry_run, work_dir)
             with_poster = poster is not None or (dry_run and bool(item.image_url) and cfg.get("poster.enabled", True))
             style = load_style_guide(cfg)
-            writer = AIWriter(cfg, style, session)
+            writer = AIWriter(cfg, style, session, now)
             posts = build_posts(
                 cfg, item, slot, to_publish, Renderer(cfg, now), writer, parse_banned_phrases(style), bool(with_poster)
             )

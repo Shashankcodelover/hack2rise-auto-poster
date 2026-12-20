@@ -16,9 +16,9 @@ from urllib3.exceptions import NameResolutionError, NewConnectionError
 from ..config import Config, env, redact
 from ..models import Post, Result
 
-log = logging.getLogger("techpulse_poster")
+log = logging.getLogger("hack2rise_poster")
 
-USER_AGENT = "TechPulsePoster/1.0 (+https://github.com/features/actions)"
+USER_AGENT = "Hack2RisePoster/1.0 (+https://github.com/features/actions)"
 
 SleepFn = Callable[[float], None]
 

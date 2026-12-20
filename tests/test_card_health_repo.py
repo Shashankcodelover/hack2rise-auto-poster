@@ -11,11 +11,11 @@ import yaml
 from conftest import FAKE_ENV, NOW, REPO, api
 from PIL import Image
 
-from techpulse_poster.__main__ import cmd_health, cmd_test_credentials, main
-from techpulse_poster.adapters import ADAPTER_CLASSES
-from techpulse_poster.card import MAX_BYTES, make_card
-from techpulse_poster.config import ENV_NAMES
-from techpulse_poster.state import State
+from hack2rise_poster.__main__ import cmd_health, cmd_test_credentials, main
+from hack2rise_poster.adapters import ADAPTER_CLASSES
+from hack2rise_poster.card import MAX_BYTES, make_card
+from hack2rise_poster.config import ENV_NAMES
+from hack2rise_poster.state import State
 
 # ---------------------------------------------------------------- card
 
@@ -62,10 +62,10 @@ def test_test_credentials_table(root, cfg, clean_env, session, capsys):
     clean_env.setenv("DISCORD_WEBHOOK_URL", FAKE_ENV["DISCORD_WEBHOOK_URL"])
     clean_env.setenv("SOURCE_URL", str(root / "fixtures" / "sample_feed.xml"))
     with responses.RequestsMock() as rsps:
-        rsps.get(FAKE_ENV["DISCORD_WEBHOOK_URL"], json={"name": "TechPulse"})
+        rsps.get(FAKE_ENV["DISCORD_WEBHOOK_URL"], json={"name": "Hack2Rise"})
         assert cmd_test_credentials(cfg, session) == 0
     out = capsys.readouterr().out
-    assert re.search(r"discord\s+OK\s+webhook 'TechPulse'", out)
+    assert re.search(r"discord\s+OK\s+webhook 'Hack2Rise'", out)
     assert re.search(r"source\s+OK\s+6 item", out)
     assert "discordSECRETtoken" not in out
 
@@ -128,7 +128,7 @@ def test_post_workflow_contract():
     assert set(ENV_NAMES) <= passed, f"secrets not passed to the job: {set(ENV_NAMES) - passed}"
     steps = {s.get("name"): s for s in job["steps"]}
     assert steps["Post"]["if"] == "env.MODE == 'post'"
-    assert "python -m techpulse_poster" in steps["Post"]["run"] and "--dry-run" in steps["Post"]["run"]
+    assert "python -m hack2rise_poster" in steps["Post"]["run"] and "--dry-run" in steps["Post"]["run"]
     assert "test-credentials" in steps["Check credentials, sheet and posters (posts nothing)"]["run"]
     commit = steps["Commit state"]
     assert commit["if"] == "always() && env.MODE == 'post' && env.DRY_RUN == 'false'"
@@ -197,9 +197,35 @@ def test_other_workflows_parse():
     assert "pytest" in json.dumps(ci) and "ruff" in json.dumps(ci) and "actionlint" in json.dumps(ci)
     health = load_workflow("health.yml")
     assert health["on"]["schedule"] and health["concurrency"]["group"] == "poster"
-    assert "techpulse_poster health" in json.dumps(health)
+    assert "hack2rise_poster health" in json.dumps(health)
 
 
 def test_templates_exist_for_every_platform():
     names = {p.stem for p in Path(REPO / "memory" / "templates").glob("*.j2")}
     assert names == {"discord", "telegram", "linkedin", "instagram", "bluesky", "mastodon", "whatsapp"}
+
+
+def test_card_uses_bundled_brand_fonts_and_shows_facts(cfg, event, tmp_path):
+    from PIL import ImageFont
+
+    from hack2rise_poster.card import FONT_DIR, FONTS, _font
+
+    for role, (bundled, _, _) in FONTS.items():
+        assert (FONT_DIR / bundled).is_file(), bundled
+        assert isinstance(_font(role, 40), ImageFont.FreeTypeFont)
+    assert (FONT_DIR / "OFL-Newsreader.txt").is_file() and (FONT_DIR / "OFL-IBMPlex.txt").is_file()
+    with Image.open(make_card(event, cfg, tmp_path, now=NOW)) as image:
+        assert image.size == (1080, 1080)
+        # the rust stamp and fact labels put accent-coloured pixels on the ticket
+        raw = image.convert("RGB").tobytes()
+        pixels = zip(raw[0::3], raw[1::3], raw[2::3], strict=True)
+        rust = sum(1 for r, g, b in pixels if abs(r - 180) < 30 and abs(g - 83) < 30 and b < 90)
+        assert rust > 2000
+
+
+def test_card_without_bundled_fonts_still_renders(cfg, item, tmp_path, monkeypatch):
+    import hack2rise_poster.card as card
+
+    monkeypatch.setattr(card, "FONT_DIR", tmp_path / "missing")
+    with Image.open(card.make_card(item, cfg, tmp_path, now=NOW)) as image:
+        assert image.size == (1080, 1080)

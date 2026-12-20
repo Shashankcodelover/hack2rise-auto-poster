@@ -11,7 +11,7 @@ import io
 import logging
 import re
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -19,10 +19,11 @@ import feedparser
 import requests
 
 from .adapters.base import make_session, request_with_retry
-from .config import Config, ConfigError, env, redact
+from .config import Config, ConfigError, env, redact, resolve_tz
+from .facts import parse_when
 from .models import Item, item_id_for
 
-log = logging.getLogger("techpulse_poster")
+log = logging.getLogger("hack2rise_poster")
 
 SHEET_REQUIRED = ("rank", "title", "url")
 SHEET_ALIASES = {
@@ -44,6 +45,42 @@ SHEET_ALIASES = {
     "poster_link": "image_url",
     "tags": "hashtags",
     "hashtag": "hashtags",
+    # event facts; the camelCase names are the Hack2Rise site's own JSON field names
+    "last_date": "deadline",
+    "registration_deadline": "deadline",
+    "registrationdeadline": "deadline",
+    "reg_deadline": "deadline",
+    "register_by": "deadline",
+    "apply_by": "deadline",
+    "closes": "deadline",
+    "closing_date": "deadline",
+    "due_date": "deadline",
+    "event_date": "event_date",
+    "eventstartdate": "event_date",
+    "event_start": "event_date",
+    "start_date": "event_date",
+    "dates": "event_date",
+    "event_dates": "event_date",
+    "event_mode": "mode",
+    "format": "mode",
+    "online_offline": "mode",
+    "locationname": "location",
+    "city": "location",
+    "venue": "location",
+    "place": "location",
+    "teamsizetext": "team_size",
+    "team": "team_size",
+    "team_members": "team_size",
+    "prizes": "prize",
+    "prize_pool": "prize",
+    "prizepooltotal": "prize",
+    "rewards": "prize",
+    "reward": "prize",
+    "organiser": "organizer",
+    "host": "organizer",
+    "hosted_by": "organizer",
+    "organisation": "organizer",
+    "organization": "organizer",
     "position": "rank",
     "#": "rank",
     "no": "rank",
@@ -196,8 +233,21 @@ def parse_rss(content: bytes | str, limit: int = 10) -> list[Item]:
 # ---------------------------------------------------------------- Sheet CSV
 
 
-def parse_sheet_csv(text: str, limit: int = 10) -> list[Item]:
-    text = text.lstrip("")
+def _when(row: dict[str, str], key: str, tz: tzinfo, day_first: bool, end_of_day: bool) -> tuple[datetime | None, str]:
+    raw = clean_text(row.get(key))
+    if not raw:
+        return None, ""
+    parsed = parse_when(raw, tz, end_of_day=end_of_day, day_first=day_first)
+    if parsed is None and key == "deadline":
+        log.warning("sheet: deadline %r is not a date I can read: shown as written, never used to skip", raw)
+    return parsed, raw
+
+
+def parse_sheet_csv(
+    text: str, limit: int = 10, tz: tzinfo | None = None, day_first: bool = True
+) -> list[Item]:
+    tz = tz or resolve_tz("Asia/Kolkata")
+    text = text.lstrip("\ufeff")  # byte-order mark some exports add
     head = text[:300].lower()
     if "<html" in head or "<!doctype" in head:
         raise SourceError(
@@ -221,7 +271,7 @@ def parse_sheet_csv(text: str, limit: int = 10) -> list[Item]:
     if missing:
         raise SourceError(
             f"sheet CSV is missing column(s): {', '.join(missing)} "
-            "(expected rank,title,url,summary,image_url,hashtags)"
+            "(see docs/SHEET_TEMPLATE.csv for every column)"
         )
 
     rows: list[tuple[float, dict[str, str]]] = []
@@ -258,6 +308,8 @@ def parse_sheet_csv(text: str, limit: int = 10) -> list[Item]:
         if url in seen:
             continue
         seen.add(url)
+        deadline, deadline_text = _when(row, "deadline", tz, day_first, end_of_day=True)
+        event_date, event_text = _when(row, "event_date", tz, day_first, end_of_day=False)
         items.append(
             Item(
                 id=item_id_for(url),
@@ -267,6 +319,15 @@ def parse_sheet_csv(text: str, limit: int = 10) -> list[Item]:
                 summary=clean_text(row.get("summary")),
                 image_url=normalize_image_url(row.get("image_url")),
                 hashtags=parse_hashtags(row.get("hashtags")),
+                deadline=deadline,
+                deadline_text=deadline_text,
+                event_date=event_date,
+                event_text=event_text,
+                mode=clean_text(row.get("mode")),
+                location=clean_text(row.get("location")),
+                team_size=clean_text(row.get("team_size")),
+                prize=clean_text(row.get("prize")),
+                organizer=clean_text(row.get("organizer")),
             )
         )
         if len(items) >= limit:
@@ -306,7 +367,9 @@ def fetch_items(
     dry_run: bool = False,
 ) -> list[Item]:
     kind, location = resolve_source(cfg, source_file, dry_run)
-    limit = int(cfg.get("source.max_items", 10))
+    # read past max_items: events whose registration has closed are dropped later, and the next
+    # open ones must still be there to take their place
+    limit = max(int(cfg.get("source.max_items", 10)) * 5, 50)
     if re.match(r"^https?://", location):
         session = session or make_session()
         try:
@@ -333,7 +396,11 @@ def fetch_items(
             raise SourceError(f"source file not found: {path}")
         payload = path.read_bytes()
     try:
-        items = parse_sheet_csv(decode_body(payload), limit) if kind == "sheet_csv" else parse_rss(payload, limit)
+        if kind == "sheet_csv":
+            day_first = str(cfg.get("source.date_order", "dmy")).lower() != "mdy"
+            items = parse_sheet_csv(decode_body(payload), limit, cfg.tz(), day_first)
+        else:
+            items = parse_rss(payload, limit)
     except SourceError:
         raise
     except Exception as exc:  # any parser surprise becomes a clear source error, never a crash

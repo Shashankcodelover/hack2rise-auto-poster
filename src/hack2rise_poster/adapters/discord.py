@@ -24,7 +24,7 @@ class DiscordAdapter(Adapter):
     def _payload(self, content: str) -> dict[str, Any]:
         return {
             "content": content,
-            "username": self.settings.get("username", "TechPulse"),
+            "username": self.settings.get("username", "Hack2Rise"),
             "allowed_mentions": {"parse": []},  # source text can never ping @everyone
         }
 

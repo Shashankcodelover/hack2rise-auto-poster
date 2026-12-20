@@ -6,11 +6,11 @@ import pytest
 import responses
 from conftest import ALL_ON, FAKE_ENV, FIXTURES, NOW, api, write_config
 
-from techpulse_poster.adapters.whatsapp_relay import WhatsAppRelayAdapter, share_link
-from techpulse_poster.config import SECRET_NAMES, load_config, redact
-from techpulse_poster.render import Renderer
-from techpulse_poster.runner import run
-from techpulse_poster.sources import parse_rss
+from hack2rise_poster.adapters.whatsapp_relay import WhatsAppRelayAdapter, share_link
+from hack2rise_poster.config import SECRET_NAMES, load_config, redact
+from hack2rise_poster.render import Renderer
+from hack2rise_poster.runner import run
+from hack2rise_poster.sources import parse_rss
 
 FEED = str(FIXTURES / "sample_feed.xml")
 TG = f"https://api.telegram.org/bot{FAKE_ENV['TELEGRAM_BOT_TOKEN']}/sendMessage"

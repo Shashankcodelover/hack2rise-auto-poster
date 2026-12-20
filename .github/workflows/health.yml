@@ -30,7 +30,7 @@ jobs:
 
       - name: Token expiry check + heartbeat
         timeout-minutes: 5
-        run: python -m techpulse_poster health
+        run: python -m hack2rise_poster health
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_OWNER_CHAT_ID: ${{ secrets.TELEGRAM_OWNER_CHAT_ID }}

@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime, timedelta
 import requests
 
 from .adapters.base import make_session, request_with_retry
-from .ai import GEMINI_BASE
+from .ai import GEMINI_BASE, flash_text_models
 from .card import PosterError, download_image
 from .config import Config, ConfigError, env, install_redaction, load_config, redact, setup_logging
 from .notify import Notifier
@@ -21,7 +21,7 @@ from .runner import TOKEN_SECRETS, build_adapters, run
 from .sources import SourceError, fetch_items
 from .state import State
 
-log = logging.getLogger("techpulse_poster")
+log = logging.getLogger("hack2rise_poster")
 
 
 # ---------------------------------------------------------------- health
@@ -128,11 +128,15 @@ def _check_gemini(cfg, session: requests.Session) -> tuple[str, str]:
     )
     if resp.status_code != 200:
         return "FAIL", f"HTTP {resp.status_code}"
-    names = {m.get("name", "").split("/")[-1] for m in resp.json().get("models", [])}
+    listing = resp.json()
+    names = {m.get("name", "").split("/")[-1] for m in listing.get("models", []) if isinstance(m, dict)}
     wanted = list(cfg.get("ai.models", []))
     have = [m for m in wanted if m in names]
     missing = [m for m in wanted if m not in names]
     if not have:
+        found = flash_text_models(listing)[:3]
+        if found and cfg.get("ai.discover", True):
+            return "WARN", f"none of {wanted} is listed; discovery will use {', '.join(found)}: update ai.models"
         return "FAIL", f"key works, but none of {wanted} is available: edit ai.models in config.yaml"
     return "OK", "models: " + ", ".join(have) + (f" (not available: {', '.join(missing)})" if missing else "")
 
@@ -162,7 +166,7 @@ def write_check_summary(rows: list[tuple[str, str, str]]) -> None:
     if not path:
         return
     icons = {"OK": "✅", "FAIL": "❌", "WARN": "⚠️", "-": "➖"}
-    lines = ["## TechPulse credential check", "", "| Check | Status | Detail |", "|---|---|---|"]
+    lines = ["## Hack2Rise credential check", "", "| Check | Status | Detail |", "|---|---|---|"]
     lines += [f"| {n} | {icons.get(st, '')} {st} | {redact(d).replace('|', '/')} |" for n, st, d in rows]
     try:
         with open(path, "a", encoding="utf-8") as handle:
@@ -257,7 +261,7 @@ def _add_run_args(parser: argparse.ArgumentParser) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m techpulse_poster", description=__doc__)
+    parser = argparse.ArgumentParser(prog="python -m hack2rise_poster", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     run_parser = sub.add_parser("run", help="post the item for a slot")
     _add_run_args(run_parser)
@@ -284,11 +288,11 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_token_issued(cfg, args.platform, args.date)
     except ConfigError as exc:
         log.error("configuration error: %s", exc)
-        _alert(cfg, args, f"⚠️ <b>TechPulse poster stopped</b>: configuration error\n{html.escape(redact(exc))}")
+        _alert(cfg, args, f"⚠️ <b>Hack2Rise poster stopped</b>: configuration error\n{html.escape(redact(exc))}")
         return 2
     except Exception as exc:  # last line of defence: log it, tell the owner, exit non-zero
         log.exception("unexpected error: %s", redact(repr(exc)))
-        _alert(cfg, args, f"💥 <b>TechPulse poster crashed</b> ({args.command})\n{html.escape(redact(repr(exc)))}")
+        _alert(cfg, args, f"💥 <b>Hack2Rise poster crashed</b> ({args.command})\n{html.escape(redact(repr(exc)))}")
         return 1
 
 

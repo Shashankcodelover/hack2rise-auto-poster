@@ -1,10 +1,9 @@
-🔥 <b>Today&#39;s #1 pick</b>
+🔥 <b>Today&#39;s #1 pick</b> on Hack2Rise
 
 <b>Smart India Hackathon 2026: internal round registrations open</b>
 
 Teams of 6 can register for the college-level round. Winners get ₹1,00,000 per problem.
 
-👉 https://final-techpullse.vercel.app/hackathons/sih-2026
+👉 Details: https://final-techpullse.vercel.app/hackathons/sih-2026
 
-🎓 TechPulse: Hackathons, deadlines &amp; dev tools for students
-https://final-techpullse.vercel.app
+🎯 Every hackathon in India, checked against your exam timetable: https://final-techpullse.vercel.app

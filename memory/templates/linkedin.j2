@@ -1,14 +1,28 @@
-{{ rank_label }} for student builders 🚀
+{% if urgent %}⏰ Closing soon · {% endif %}{{ rank_label }} on {{ brand.name }}
 
 {{ item.title }}
 {% if summary %}
 
 {{ summary }}
 {% endif %}
+{% if fact_lines %}
 
-🔗 Details: {{ item.url }}
+{% for emoji, text in fact_lines %}
+{{ emoji }} {{ text }}
+{% endfor %}
+{% endif %}
 
+🔗 {{ link_label }}: {{ item.url }}
+{% if brand.site_url %}
+
+{{ cta }}: {{ brand.site_url }}
+{% endif %}
+
+{% if is_event %}
+Who would you build this with? Tag your teammates.
+{% else %}
 Would you try this? Tag a friend who should see it.
+{% endif %}
 {% if hashtag_line %}
 
 {{ hashtag_line }}

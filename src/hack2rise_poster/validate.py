@@ -8,6 +8,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from .config import Config
+from .facts import MONTHS
 from .models import Item
 
 URL_RE = re.compile(r"https?://[^\s<>\"']+")
@@ -34,6 +35,71 @@ FORMAT_NOTES = {
     "mastodon": "Short plain text. Include the item URL. At most 2 hashtags, at the end.",
     "whatsapp": "WhatsApp formatting only: *bold* and _italic_. Include the item URL. No hashtags.",
 }
+
+
+# Amounts: ₹1,00,000 / Rs. 50,000 / INR 5000 / $300 / USD 1k / 2 lakh / ₹1.5 crore / 10K
+_MULTIPLIERS = {"k": 1e3, "thousand": 1e3, "l": 1e5, "lac": 1e5, "lakh": 1e5, "lakhs": 1e5, "lacs": 1e5,
+                "cr": 1e7, "crore": 1e7, "crores": 1e7, "m": 1e6, "mn": 1e6, "million": 1e6}
+_NUMBER = r"(\d[\d,]*(?:\.\d+)?)"
+_SCALE = r"(?:\s?(k|thousand|lakhs?|lacs?|l|crores?|cr|million|mn|m)\b)?"
+_MONEY_RE = re.compile(
+    r"(?:₹|rs\.?|inr|\$|usd|€|eur|£)\s?" + _NUMBER + _SCALE + r"|" + _NUMBER + r"\s?(lakhs?|lacs?|crores?)\b",
+    re.IGNORECASE,
+)
+_ANY_NUMBER_RE = re.compile(_NUMBER + _SCALE, re.IGNORECASE)
+_MONTH_NAMES = "|".join(sorted(MONTHS, key=len, reverse=True))
+_DAY_MONTH_RE = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+({_MONTH_NAMES})\b\.?", re.IGNORECASE)
+_ORD = r"(?:st|nd|rd|th)?"
+_RANGE_RE = re.compile(
+    rf"\b(\d{{1,2}}){_ORD}\s*(?:-|–|to|&|and)\s*\d{{1,2}}{_ORD}\s+({_MONTH_NAMES})\b", re.IGNORECASE
+)
+_MONTH_DAY_RE = re.compile(rf"\b({_MONTH_NAMES})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\b", re.IGNORECASE)
+
+
+def _value(number: str, scale: str | None) -> float:
+    return float(number.replace(",", "")) * _MULTIPLIERS.get((scale or "").lower(), 1.0)
+
+
+def _source_text(item: Item) -> str:
+    return " ".join(
+        str(v)
+        for v in (item.title, item.summary, item.prize, item.deadline_text, item.event_text, item.team_size,
+                  item.location, item.organizer)
+        if v
+    )
+
+
+def _day_months(text: str) -> set[tuple[int, int]]:
+    pairs = {(int(d), MONTHS[m.lower()]) for d, m in _DAY_MONTH_RE.findall(text)}
+    pairs |= {(int(d), MONTHS[m.lower()]) for m, d in _MONTH_DAY_RE.findall(text)}
+    pairs |= {(int(d), MONTHS[m.lower()]) for d, m in _RANGE_RE.findall(text)}  # "9-10 Jan": the 9th too
+    return pairs
+
+
+def invented_facts(text: str, item: Item) -> list[str]:
+    """Amounts and dates in AI text that the item does not contain. Templates never need this.
+
+    Students act on these numbers, so a prize or deadline the model made up is worse than no AI at all.
+    """
+    source = _source_text(item)
+    problems: list[str] = []
+    known = set()
+    for match in _ANY_NUMBER_RE.finditer(source):
+        known.add(_value(match.group(1), None))
+        known.add(_value(match.group(1), match.group(2)))
+    for match in _MONEY_RE.finditer(text):
+        number, scale = (match.group(1), match.group(2)) if match.group(1) else (match.group(3), match.group(4))
+        if _value(number, scale) not in known and _value(number, None) not in known:
+            amount = match.group(0).strip()
+            problems.append(f"mentions an amount ({amount}) that is not in the item: copy amounts exactly")
+    allowed = _day_months(source)
+    for moment in (item.deadline, item.event_date):
+        if moment is not None:
+            allowed.add((moment.day, moment.month))
+    for day, month in sorted(_day_months(text) - allowed):
+        name = next(k for k, v in MONTHS.items() if v == month).title()
+        problems.append(f"mentions a date ({day} {name}) that is not in the item: copy dates exactly")
+    return problems
 
 
 @dataclass
@@ -125,6 +191,7 @@ def validate_post(
         problems.append("contains URL(s) other than the item URL: " + ", ".join(sorted(set(extra))))
     if not check_voice:
         return problems
+    problems.extend(invented_facts(plain, item))
     lowered = plain.lower()
     for phrase in banned:
         if phrase.lower() in lowered:

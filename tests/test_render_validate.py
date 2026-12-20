@@ -4,21 +4,25 @@ from pathlib import Path
 import pytest
 from conftest import NOW
 
-from techpulse_poster.render import PLATFORMS, Renderer, shorten
-from techpulse_poster.validate import parse_banned_phrases, spec_for, validate_post
+from hack2rise_poster.render import PLATFORMS, Renderer, shorten
+from hack2rise_poster.validate import parse_banned_phrases, spec_for, validate_post
 
 GOLDEN = Path(__file__).parent / "golden"
 
 
+@pytest.mark.parametrize("kind", ["plain", "event"])
 @pytest.mark.parametrize("platform", PLATFORMS)
-def test_every_template_renders_and_matches_golden(cfg, item, platform):
+def test_every_template_renders_and_matches_golden(cfg, item, event, platform, kind):
+    """plain = a news/tool item without dates; event = a hackathon row with every fact column filled."""
+    subject = event if kind == "event" else item
     renderer = Renderer(cfg, NOW)
     spec = spec_for(cfg, platform)
-    text = renderer.render_fitted(platform, item, spec.limit)
+    text = renderer.render_fitted(platform, subject, spec.limit)
     assert "{{" not in text and "{%" not in text
     assert len(text) <= spec.limit
-    assert validate_post(platform, text, item, spec, allowed_urls=[cfg.brand["site_url"]]) == []
-    golden = GOLDEN / f"{platform}.txt"
+    # templates must pass the same checks as AI text, voice and invented-facts guard included
+    assert validate_post(platform, text, subject, spec, allowed_urls=[cfg.brand["site_url"]]) == []
+    golden = GOLDEN / (f"{platform}.txt" if kind == "plain" else f"{platform}_event.txt")
     if os.environ.get("UPDATE_GOLDEN") == "1":
         golden.write_text(text + "\n", encoding="utf-8")
     assert text + "\n" == golden.read_text(encoding="utf-8")

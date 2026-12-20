@@ -1,10 +1,16 @@
-🔥 {{ rank_label }}: {{ item.title }}
+{% if urgent %}⏰ Closing soon · {% endif %}{{ rank_label }}: {{ item.title }}
 {% if summary %}
 
 {{ summary }}
 {% endif %}
+{% if fact_lines %}
 
-{{ item.url }}
+{% for emoji, text in fact_lines %}
+{{ emoji }} {{ text }}
+{% endfor %}
+{% endif %}
+
+{{ link_label }}: {{ item.url }}
 {% if hashtag_line %}
 
 {{ hashtag_line }}

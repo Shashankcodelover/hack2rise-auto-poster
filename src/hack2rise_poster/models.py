@@ -26,6 +26,16 @@ class Item:
     image_url: str | None = None  # the poster for this item (sheet column image_url / poster)
     published: datetime | None = None
     hashtags: list[str] = field(default_factory=list)  # per-item tags (sheet column hashtags)
+    # Event facts (optional sheet columns). Unparseable dates keep their text in *_text.
+    deadline: datetime | None = None  # registration closes (aware); closed events are never posted
+    deadline_text: str = ""
+    event_date: datetime | None = None
+    event_text: str = ""
+    mode: str = ""  # Online / Offline / Hybrid
+    location: str = ""
+    team_size: str = ""
+    prize: str = ""
+    organizer: str = ""
 
 
 @dataclass

@@ -1,7 +1,15 @@
-🔥 {{ item.title }}
+{% if urgent %}⏰ {% endif %}{{ item.title }}
+{% if facts_compact %}
+
+{{ facts_compact }}
+{% endif %}
 {% if summary %}
 
 {{ summary }}
 {% endif %}
 
 {{ item.url }}
+{% if hashtag_line %}
+
+{{ hashtag_line }}
+{% endif %}

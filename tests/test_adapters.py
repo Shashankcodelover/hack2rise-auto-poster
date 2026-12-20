@@ -7,7 +7,7 @@ import requests
 import responses
 from conftest import FAKE_ENV, api, write_config
 
-from techpulse_poster.adapters import (
+from hack2rise_poster.adapters import (
     BlueskyAdapter,
     DiscordAdapter,
     InstagramAdapter,
@@ -17,12 +17,12 @@ from techpulse_poster.adapters import (
     WhatsAppRelayAdapter,
     XAdapter,
 )
-from techpulse_poster.adapters.base import request_with_retry, split_message
-from techpulse_poster.adapters.bluesky import build_facets
-from techpulse_poster.adapters.linkedin import auto_version, escape_little_text
-from techpulse_poster.adapters.whatsapp_relay import share_link
-from techpulse_poster.config import load_config
-from techpulse_poster.models import Post
+from hack2rise_poster.adapters.base import request_with_retry, split_message
+from hack2rise_poster.adapters.bluesky import build_facets
+from hack2rise_poster.adapters.linkedin import auto_version, escape_little_text
+from hack2rise_poster.adapters.whatsapp_relay import share_link
+from hack2rise_poster.config import load_config
+from hack2rise_poster.models import Post
 
 TG = f"https://api.telegram.org/bot{FAKE_ENV['TELEGRAM_BOT_TOKEN']}/sendMessage"
 DISCORD = FAKE_ENV["DISCORD_WEBHOOK_URL"] + "?wait=true"
@@ -83,7 +83,7 @@ class TestDiscord:
         assert responses.calls[0].request.url == DISCORD
         assert body(responses.calls[0]) == {
             "content": "Hello students",
-            "username": "TechPulse",
+            "username": "Hack2Rise",
             "allowed_mentions": {"parse": []},
         }
 
@@ -131,7 +131,7 @@ class TestTelegram:
         result = TelegramAdapter(cfg, sleep=sleep).publish(post_for("telegram", "<b>Hi</b>", item))
         assert result.status == "ok" and result.post_id == "42"
         assert body(responses.calls[0]) == {
-            "chat_id": "@techpulse_test",
+            "chat_id": "@hack2rise_test",
             "text": "<b>Hi</b>",
             "parse_mode": "HTML",
             "disable_web_page_preview": False,
@@ -203,7 +203,7 @@ class TestLinkedIn:
     @responses.activate
     def test_ok_exact_request(self, li_cfg, fake_env, item, sleep):
         responses.post(self.POSTS, status=201, headers={"x-restli-id": "urn:li:share:7300"})
-        result = LinkedInAdapter(li_cfg, sleep=sleep).publish(post_for("linkedin", "New pick (SIH) #TechPulse", item))
+        result = LinkedInAdapter(li_cfg, sleep=sleep).publish(post_for("linkedin", "New pick (SIH) #Hack2Rise", item))
         assert result.status == "ok" and result.post_id == "urn:li:share:7300"
         request = responses.calls[0].request
         assert request.headers["Authorization"] == "Bearer linkedinSECRETtoken123"
@@ -212,7 +212,7 @@ class TestLinkedIn:
         assert request.headers["Content-Type"] == "application/json"
         assert json.loads(request.body) == {
             "author": "urn:li:person:AbC123xYz",
-            "commentary": "New pick \\(SIH\\) {hashtag|\\#|TechPulse}",
+            "commentary": "New pick \\(SIH\\) {hashtag|\\#|Hack2Rise}",
             "visibility": "PUBLIC",
             "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [],
                              "thirdPartyDistributionChannels": []},
@@ -268,10 +268,10 @@ class TestLinkedIn:
 
 
 class TestInstagram:
-    BASE = "https://graph.facebook.com/v23.0"
+    BASE = "https://graph.facebook.com/v25.0"
 
     def ig_post(self, item):
-        return post_for("instagram", "Caption #TechPulse", item, image_url="https://raw.example.org/c.jpg")
+        return post_for("instagram", "Caption #Hack2Rise", item, image_url="https://raw.example.org/c.jpg")
 
     @responses.activate
     def test_three_steps_with_polling(self, cfg, fake_env, item, sleep, sleeps):
@@ -284,7 +284,7 @@ class TestInstagram:
         result = InstagramAdapter(cfg, sleep=sleep).publish(self.ig_post(item))
         assert result.status == "ok" and result.post_id == "17890000000000999"
         create = parse_qs(responses.calls[0].request.body)
-        assert create == {"image_url": ["https://raw.example.org/c.jpg"], "caption": ["Caption #TechPulse"],
+        assert create == {"image_url": ["https://raw.example.org/c.jpg"], "caption": ["Caption #Hack2Rise"],
                           "access_token": ["igSECRETtoken123456"]}
         assert "fields=status_code" in responses.calls[1].request.url
         assert parse_qs(responses.calls[3].request.body)["creation_id"] == ["17890000000000001"]
@@ -326,14 +326,14 @@ class TestBluesky:
     SVC = "https://bsky.social/xrpc"
 
     def test_facet_byte_offsets(self):
-        text = "🔥 ₹1L prize https://x.org/a #TechPulse"
+        text = "🔥 ₹1L prize https://x.org/a #Hack2Rise"
         facets = build_facets(text)
         assert facets[0]["index"] == {"byteStart": 17, "byteEnd": 32}
         assert facets[0]["features"][0] == {"$type": "app.bsky.richtext.facet#link", "uri": "https://x.org/a"}
         assert facets[1]["index"] == {"byteStart": 33, "byteEnd": 43}
-        assert facets[1]["features"][0]["tag"] == "TechPulse"
+        assert facets[1]["features"][0]["tag"] == "Hack2Rise"
         raw = text.encode("utf-8")
-        assert raw[17:32].decode() == "https://x.org/a" and raw[33:43].decode() == "#TechPulse"
+        assert raw[17:32].decode() == "https://x.org/a" and raw[33:43].decode() == "#Hack2Rise"
 
     @responses.activate
     def test_session_then_record(self, cfg, fake_env, item, sleep):
@@ -344,12 +344,12 @@ class TestBluesky:
         text = f"🔥 SIH is open\n{item.url}"
         post = post_for("bluesky", text, item, meta={"url": item.url, "title": "SIH", "summary": "Teams of 6"})
         result = adapter.publish(post)
-        assert result.status == "ok" and result.post_id.startswith("at://did:plc:techpulse123")
-        assert body(responses.calls[0]) == {"identifier": "techpulse.bsky.social", "password": "abcd-efgh-ijkl-mnop"}
+        assert result.status == "ok" and result.post_id.startswith("at://did:plc:hack2rise123")
+        assert body(responses.calls[0]) == {"identifier": "hack2rise.bsky.social", "password": "abcd-efgh-ijkl-mnop"}
         create = responses.calls[1].request
         assert create.headers["Authorization"] == "Bearer jwt-access-token"
         sent = json.loads(create.body)
-        assert sent["repo"] == "did:plc:techpulse123" and sent["collection"] == "app.bsky.feed.post"
+        assert sent["repo"] == "did:plc:hack2rise123" and sent["collection"] == "app.bsky.feed.post"
         record = sent["record"]
         assert record["$type"] == "app.bsky.feed.post" and record["text"] == text
         assert record["createdAt"] == "2026-12-12T03:30:00.000Z"
@@ -385,12 +385,12 @@ class TestMastodon:
     @responses.activate
     def test_ok_with_idempotency_key(self, cfg, fake_env, item, sleep):
         responses.post(self.URL, json=api("mastodon_status.json"))
-        result = MastodonAdapter(cfg, sleep=sleep).publish(post_for("mastodon", "Hi #TechPulse", item))
+        result = MastodonAdapter(cfg, sleep=sleep).publish(post_for("mastodon", "Hi #Hack2Rise", item))
         assert result.status == "ok" and result.post_id == "113650000000000001"
         request = responses.calls[0].request
         assert request.headers["Authorization"] == "Bearer mastodonSECRETtoken123"
         assert request.headers["Idempotency-Key"] == item.id
-        assert parse_qs(request.body) == {"status": ["Hi #TechPulse"]}
+        assert parse_qs(request.body) == {"status": ["Hi #Hack2Rise"]}
 
     @responses.activate
     def test_429_then_ok(self, cfg, fake_env, item, sleep, sleeps):

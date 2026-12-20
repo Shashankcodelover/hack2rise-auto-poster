@@ -17,6 +17,7 @@ import yaml
 ENV_NAMES: tuple[str, ...] = (
     "SHEET_CSV_URL",
     "SOURCE_URL",
+    "SITE_URL",
     "GEMINI_API_KEY",
     "DISCORD_WEBHOOK_URL",
     "TELEGRAM_BOT_TOKEN",
@@ -51,22 +52,29 @@ SECRET_NAMES: tuple[str, ...] = (
 
 DEFAULTS: dict[str, Any] = {
     "brand": {
-        "name": "TechPulse",
+        "name": "Hack2Rise",
         "site_url": "",
         "tagline": "",
-        "color": "#4F46E5",
-        "accent": "#22D3EE",
+        "cta": "",
+        "color": "#FAF9F5",
+        "ink": "#141413",
+        "accent": "#B4532A",
         "hashtags": [],
     },
     "timezone": "Asia/Kolkata",
-    "source": {"type": "auto", "top_n": 3, "max_items": 10, "timeout": 20},
+    "source": {"type": "auto", "top_n": 3, "max_items": 10, "timeout": 20, "date_order": "dmy"},
     "slots": {1: "09:00 IST", 2: "13:00 IST", 3: "18:00 IST"},
-    "ai": {"enabled": True, "models": ["gemini-3.5-flash", "gemini-3.1-flash-lite"], "timeout": 45},
+    "ai": {
+        "enabled": True,
+        "models": ["gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest", "gemini-3.1-flash-lite"],
+        "discover": True,
+        "timeout": 45,
+    },
     "poster": {"enabled": True, "max_download_mb": 15, "timeout": 20},
     "platforms": {
         "discord": {
             "enabled": True,
-            "username": "TechPulse",
+            "username": "Hack2Rise",
             "max_chars": 2000,
             "max_hashtags": 0,
             "attach_poster": True,
@@ -91,7 +99,7 @@ DEFAULTS: dict[str, Any] = {
         "instagram": {
             "enabled": False,
             "api_host": "graph.facebook.com",
-            "api_version": "v23.0",
+            "api_version": "v25.0",
             "max_chars": 2200,
             "max_hashtags": 2,
             "poll_timeout": 60,
@@ -114,7 +122,7 @@ DEFAULTS: dict[str, Any] = {
     "tokens": {"warn_days_before_expiry": 7, "linkedin_lifetime_days": 60, "instagram_lifetime_days": 60},
 }
 
-log = logging.getLogger("techpulse_poster")
+log = logging.getLogger("hack2rise_poster")
 
 
 class ConfigError(Exception):
@@ -196,7 +204,7 @@ def resolve_tz(name: str) -> tzinfo:
 
 
 def find_root(root: str | Path | None = None) -> Path:
-    return Path(root or os.environ.get("TECHPULSE_ROOT") or Path.cwd()).resolve()
+    return Path(root or os.environ.get("HACK2RISE_ROOT") or Path.cwd()).resolve()
 
 
 def load_config(root: str | Path | None = None) -> Config:
@@ -212,6 +220,9 @@ def load_config(root: str | Path | None = None) -> Config:
         if not isinstance(loaded, dict):
             raise ConfigError("config.yaml must be a mapping of settings")
         _merge(data, loaded)
+    site = env("SITE_URL")
+    if site:  # lets the owner move to a new domain from GitHub settings, without a commit
+        data["brand"]["site_url"] = site
     _validate(data)
     return Config(data, base)
 
@@ -223,6 +234,8 @@ def _validate(data: dict[str, Any]) -> None:
     for key in ("top_n", "max_items"):
         if not isinstance(data["source"].get(key), int) or data["source"][key] < 1:
             raise ConfigError(f"source.{key} must be a positive integer")
+    if str(data["source"].get("date_order", "dmy")).lower() not in ("dmy", "mdy"):
+        raise ConfigError("source.date_order must be dmy (20/12/2026) or mdy (12/20/2026)")
     models = data["ai"].get("models")
     if not isinstance(models, list) or not all(isinstance(m, str) and m for m in models):
         raise ConfigError("ai.models must be a list of model names")
@@ -243,9 +256,14 @@ def _validate(data: dict[str, Any]) -> None:
             raise ConfigError(f"http.{key} must be a positive number")
     if not _positive(data["poster"].get("max_download_mb")) or not _positive(data["poster"].get("timeout")):
         raise ConfigError("poster.max_download_mb and poster.timeout must be positive numbers")
-    for colour in ("color", "accent"):
+    for colour in ("color", "ink", "accent"):
         if not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(data["brand"].get(colour, ""))):
-            raise ConfigError(f"brand.{colour} must look like #4F46E5")
+            raise ConfigError(f"brand.{colour} must look like #B4532A")
+    site = str(data["brand"].get("site_url") or "")
+    if site and not re.fullmatch(r"https?://[^\s<>\"']+", site):
+        raise ConfigError(f"brand.site_url must be a full http(s) link (got {site!r})")
+    if not isinstance(data["ai"].get("discover", True), bool):
+        raise ConfigError("ai.discover must be true or false")
     slots = data.get("slots")
     if not isinstance(slots, dict):
         raise ConfigError("slots must be a mapping like {1: '09:00 IST'}")

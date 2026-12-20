@@ -30,7 +30,7 @@ class InstagramAdapter(Adapter):
     def base_url(self) -> str:
         host = (env("IG_API_HOST") or self.settings.get("api_host", "graph.facebook.com")).strip("/")
         host = host.removeprefix("https://").removeprefix("http://")
-        version = env("IG_API_VERSION") or self.settings.get("api_version", "v23.0")
+        version = env("IG_API_VERSION") or self.settings.get("api_version", "v25.0")
         return f"https://{host}/{version}"
 
     def char_limit(self) -> int:

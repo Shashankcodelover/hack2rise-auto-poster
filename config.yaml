@@ -1,13 +1,17 @@
-# TechPulse Auto-Poster settings. No secrets here: they live in GitHub Secrets (or a local .env).
+# Hack2Rise Auto-Poster settings. No secrets here: they live in GitHub Secrets (or a local .env).
 # Every platform is optional: enabled: true + its secrets present = it posts. Otherwise it is skipped.
 
 brand:
-  name: TechPulse
-  site_url: https://final-techpullse.vercel.app   # allowed as a second link (call to action)
-  tagline: Hackathons, deadlines & dev tools for students
-  color: "#4F46E5"      # card background (indigo)
-  accent: "#22D3EE"     # card accent (cyan)
-  hashtags: [TechPulse, StudentDevs]   # max 2 used, only on LinkedIn / Instagram / Mastodon
+  name: Hack2Rise
+  # The link every post sends students to (once, as a call to action). The SITE_URL secret/variable
+  # overrides it, so a new domain needs no code change.
+  site_url: https://final-techpullse.vercel.app
+  tagline: Every hackathon in India, checked against your exam timetable
+  cta: Check it against your CIE timetable before you register   # one line under each post
+  color: "#FAF9F5"      # card paper
+  ink: "#141413"        # card text
+  accent: "#B4532A"     # card stamp / highlights (rust)
+  hashtags: [Hack2Rise, RiseThisSem]   # max 2 used, only on LinkedIn / Instagram / Mastodon / Bluesky
 
 timezone: Asia/Kolkata   # label for logs; all stored timestamps are UTC
 
@@ -21,6 +25,7 @@ source:
   top_n: 3          # slot k posts ranked item k of the top 3
   max_items: 10     # fallback reaches down to this rank when 1..3 were already posted
   timeout: 20
+  date_order: dmy   # how to read 05/12/2026 in the sheet: dmy = 5 Dec (India), mdy = 12 May (US)
 
 slots:              # labels only; the real times are the cron lines in .github/workflows/post.yml
   1: "09:00 IST"
@@ -29,14 +34,16 @@ slots:              # labels only; the real times are the cron lines in .github/
 
 ai:
   enabled: true     # free Gemini tier only; any failure falls back to templates (no cost, no network)
-  # Tried in order, then templates. Model names change often: edit freely.
-  models: ["gemini-3.5-flash", "gemini-3.1-flash-lite"]
+  # Tried in order. The *-latest names are Google's aliases that always point at the current model,
+  # so a model retirement never breaks the bot. Edit freely.
+  models: ["gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest", "gemini-3.1-flash-lite"]
+  discover: true    # if every model above is refused, ask Gemini which Flash models this key can use
   timeout: 45
 
 platforms:
   discord:
     enabled: true
-    username: TechPulse
+    username: Hack2Rise
     max_chars: 2000
     max_hashtags: 0
     attach_poster: true           # uploaded with the message; refused image -> text only
@@ -64,7 +71,7 @@ platforms:
   instagram:
     enabled: false
     api_host: graph.facebook.com    # IG_API_HOST secret overrides; graph.instagram.com for Instagram Login
-    api_version: v23.0              # IG_API_VERSION secret overrides
+    api_version: v25.0              # IG_API_VERSION secret overrides (Meta keeps each version ~2 years)
     max_chars: 2200
     max_hashtags: 2
     poll_timeout: 60

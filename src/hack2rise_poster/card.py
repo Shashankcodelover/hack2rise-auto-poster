@@ -16,9 +16,10 @@ import requests
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
 from .config import Config, redact
+from .facts import build_facts
 from .models import Item
 
-log = logging.getLogger("techpulse_poster")
+log = logging.getLogger("hack2rise_poster")
 
 SIZE = 1080
 MAX_BYTES = 8 * 1024 * 1024
@@ -138,15 +139,34 @@ def make_instagram_image(item: Item, cfg: Config, poster: PosterSet | None, now:
     return path
 
 
-MARGIN = 84
-BOLD_FONTS = ("DejaVuSans-Bold.ttf", "arialbd.ttf", "segoeuib.ttf", "Arial Bold.ttf", "LiberationSans-Bold.ttf")
-REGULAR_FONTS = ("DejaVuSans.ttf", "arial.ttf", "segoeui.ttf", "Arial.ttf", "LiberationSans-Regular.ttf")
+FONT_DIR = Path(__file__).resolve().parent / "fonts"
+# (bundled file, variation weight or None, system fallbacks). Bundled OFL fonts keep the card identical everywhere.
+FONTS: dict[str, tuple[str, int | None, tuple[str, ...]]] = {
+    "display": ("Newsreader-Variable.ttf", 600, ("DejaVuSerif-Bold.ttf", "georgiab.ttf", "DejaVuSans-Bold.ttf")),
+    "sans": ("IBMPlexSans-Regular.ttf", None, ("DejaVuSans.ttf", "arial.ttf", "LiberationSans-Regular.ttf")),
+    "sans_bold": ("IBMPlexSans-SemiBold.ttf", None, ("DejaVuSans-Bold.ttf", "arialbd.ttf")),
+    "mono": ("IBMPlexMono-SemiBold.ttf", None, ("DejaVuSansMono-Bold.ttf", "courbd.ttf", "DejaVuSans-Bold.ttf")),
+}
+OUTER = 44  # ink frame around the ticket
+PAD = 64  # inside the ticket
+STUB_TOP = 846  # perforation line; below it is the ticket stub
 
 Font = ImageFont.FreeTypeFont | ImageFont.ImageFont
 
 
-def _font(size: int, bold: bool) -> Font:
-    for name in BOLD_FONTS if bold else REGULAR_FONTS:
+def _font(role: str, size: int) -> Font:
+    bundled, weight, fallbacks = FONTS[role]
+    try:
+        font = ImageFont.truetype(str(FONT_DIR / bundled), size)
+        if weight is not None:
+            axes = font.get_variation_axes()
+            font.set_variation_by_axes([
+                weight if a.get("name") == b"Weight" else min(max(size, a["minimum"]), a["maximum"]) for a in axes
+            ])
+        return font
+    except (OSError, ValueError):
+        pass
+    for name in fallbacks:
         try:
             return ImageFont.truetype(name, size)
         except OSError:
@@ -159,9 +179,13 @@ def _rgb(hex_color: str) -> tuple[int, int, int]:
     return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
 
 
+def _mix(a: tuple[int, int, int], b: tuple[int, int, int], share_of_b: float) -> tuple[int, int, int]:
+    return tuple(round(x + (y - x) * share_of_b) for x, y in zip(a, b, strict=True))  # type: ignore[return-value]
+
+
 def _card_text(text: str) -> str:
     """Drop emoji/astral characters most fonts cannot draw."""
-    return "".join(ch for ch in text if ord(ch) < 0x10000 and ch not in "").strip()
+    return " ".join("".join(ch for ch in text if ord(ch) < 0x10000 and ch not in "️‍​").split())
 
 
 def _wrap(draw: ImageDraw.ImageDraw, text: str, font: Font, width: int) -> list[str]:
@@ -186,15 +210,29 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font: Font, width: int) -> list[
     return lines
 
 
-def _gradient(color: tuple[int, int, int], accent: tuple[int, int, int]) -> Image.Image:
-    dark = tuple(int(c * 0.35) for c in color)
-    base = Image.new("RGB", (SIZE, SIZE), dark)
-    vertical = Image.linear_gradient("L").resize((SIZE, SIZE))
-    mask = Image.blend(vertical, vertical.transpose(Image.Transpose.ROTATE_90), 0.5)  # diagonal
-    base = Image.composite(Image.new("RGB", (SIZE, SIZE), color), base, mask)
-    glow = Image.radial_gradient("L").resize((SIZE, SIZE))
-    glow = ImageOps.invert(glow).point(lambda v: int(v * 0.35))
-    return Image.composite(Image.new("RGB", (SIZE, SIZE), accent), base, glow)
+def _fit_line(draw: ImageDraw.ImageDraw, text: str, font: Font, width: int) -> str:
+    if draw.textlength(text, font=font) <= width:
+        return text
+    while text and draw.textlength(text + "…", font=font) > width:
+        text = text[:-1]
+    return text.rstrip(" ,·-") + "…"
+
+
+def _spaced(text: str) -> str:
+    return " ".join(text.upper())
+
+
+def _stamp(text: str, ink: tuple[int, int, int], paper: tuple[int, int, int]) -> Image.Image:
+    """A rubber-stamp label: rounded double outline, mono capitals, tilted a little."""
+    font = _font("mono", 30)
+    probe = ImageDraw.Draw(Image.new("L", (1, 1)))
+    width = int(probe.textlength(text, font=font)) + 64
+    layer = Image.new("RGBA", (width, 92), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    draw.rounded_rectangle((3, 3, width - 4, 88), radius=14, outline=ink + (235,), width=5)
+    draw.rounded_rectangle((13, 13, width - 14, 78), radius=8, outline=ink + (200,), width=2)
+    draw.text((width // 2, 46), text, font=font, fill=ink + (240,), anchor="mm")
+    return layer.rotate(3, resample=Image.Resampling.BICUBIC, expand=True)
 
 
 def _background_photo(url: str, session: requests.Session, tint: tuple[int, int, int]) -> Image.Image | None:
@@ -210,8 +248,8 @@ def _background_photo(url: str, session: requests.Session, tint: tuple[int, int,
         log.info("card background image skipped: %s", redact(exc))
         return None
     photo = ImageOps.fit(photo, (SIZE, SIZE), method=Image.Resampling.LANCZOS)
-    photo = ImageEnhance.Brightness(photo).enhance(0.45)
-    return Image.blend(photo, Image.new("RGB", (SIZE, SIZE), tint), 0.35)
+    photo = ImageEnhance.Brightness(photo).enhance(0.45).filter(ImageFilter.GaussianBlur(6))
+    return Image.blend(photo, Image.new("RGB", (SIZE, SIZE), tint), 0.55)
 
 
 def make_card(
@@ -223,76 +261,128 @@ def make_card(
     session: requests.Session | None = None,
     now: datetime | None = None,
 ) -> Path:
+    """1080x1080 event ticket in the Hack2Rise look: paper ticket on an ink frame, serif title,
+    mono fact labels, a rust stamp for the deadline, and the brand on the tear-off stub."""
     brand = cfg.brand
-    color, accent = _rgb(brand.get("color", "#4F46E5")), _rgb(brand.get("accent", "#22D3EE"))
+    paper = _rgb(brand.get("color") or "#FAF9F5")
+    ink = _rgb(brand.get("ink") or "#141413")
+    accent = _rgb(brand.get("accent") or "#B4532A")
+    muted = _mix(ink, paper, 0.42)
+    rule = _mix(ink, paper, 0.8)
+    now = now or datetime.now(UTC)
+    facts = build_facts(item, now, cfg.tz())
     out_dir = out_dir or cfg.root / "docs" / "cards"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     image = None
     if fetch_image and item.image_url and session is not None:
-        image = _background_photo(item.image_url, session, tuple(int(c * 0.4) for c in color))
-    image = image or _gradient(color, accent)
+        image = _background_photo(item.image_url, session, ink)
+    image = image or Image.new("RGB", (SIZE, SIZE), ink)
     draw = ImageDraw.Draw(image)
-    width = SIZE - 2 * MARGIN
-    white, soft = (255, 255, 255), (220, 226, 255)
 
-    # header: brand pill + rank label
-    pill_font = _font(30, bold=True)
-    name = _card_text(str(brand.get("name", "TechPulse"))).upper()
-    pill_w = int(draw.textlength(name, font=pill_font)) + 48
-    draw.rounded_rectangle((MARGIN, MARGIN, MARGIN + pill_w, MARGIN + 60), radius=30, fill=accent)
-    draw.text((MARGIN + 24, MARGIN + 13), name, font=pill_font, fill=(10, 12, 40))
+    # the ticket, with half-circle notches at the perforation
+    left, top, right, bottom = OUTER, OUTER, SIZE - OUTER, SIZE - OUTER
+    draw.rounded_rectangle((left, top, right, bottom), radius=28, fill=paper)
+    notch = 26
+    for x in (left, right):
+        draw.ellipse((x - notch, STUB_TOP - notch, x + notch, STUB_TOP + notch), fill=ink)
+    for x in range(left + notch + 18, right - notch - 18, 26):
+        draw.line((x, STUB_TOP, x + 12, STUB_TOP), fill=rule, width=3)
+    x0, width = left + PAD, right - left - 2 * PAD
+
+    # header: brand in spaced mono, pick label on the right, a hairline under both
+    mono_small = _font("mono", 26)
+    name = _card_text(str(brand.get("name") or "Hack2Rise"))
+    draw.text((x0, top + 52), _spaced(name), font=mono_small, fill=ink)
     top_n = int(cfg.get("source.top_n", 3))
-    label = f"TOP PICK #{item.rank}" if item.rank <= top_n else "BONUS PICK"
-    label_font = _font(30, bold=True)
-    draw.text(
-        (SIZE - MARGIN - draw.textlength(label, font=label_font), MARGIN + 13), label, font=label_font, fill=white
-    )
+    label = f"PICK #{item.rank}" if item.rank <= top_n else "BONUS PICK"
+    draw.text((right - PAD, top + 52), label, font=mono_small, fill=accent, anchor="ra")
+    draw.line((x0, top + 104, right - PAD, top + 104), fill=ink, width=2)
 
-    # title: largest size that fits in 6 lines
-    title = _card_text(item.title) or "TechPulse update"
-    box_top, box_bottom = 230, 780
-    size, lines, font = 88, [], _font(88, bold=True)
-    while size >= 40:
-        font = _font(size, bold=True)
+    # stamp (events only): the countdown is the most useful thing a student can see at a glance
+    stamp_text = ""
+    if facts.deadline_short:
+        stamp_text = "CLOSING SOON" if facts.urgent else facts.deadline_short.upper()
+    stamp_text = _fit_line(draw, stamp_text, _font("mono", 30), 520)
+    stamp = _stamp(stamp_text, accent, paper) if stamp_text else None
+
+    # facts table (mono labels, sans values); at most 4 rows so the title keeps its room
+    rows = [
+        ("CLOSES", facts.deadline and facts.deadline.replace(" (", " · ").rstrip(")")),
+        ("EVENT", facts.when),
+        ("PRIZE", facts.prize),
+        ("WHERE", facts.where),
+        ("TEAM", facts.team),
+        ("BY", facts.organizer),
+    ]
+    rows = [(k, _card_text(v)) for k, v in rows if v][:4]
+    label_font, value_font = _font("mono", 24), _font("sans", 32)
+    row_h = 58
+    facts_h = len(rows) * row_h + (24 if rows else 0)
+
+    # title: the largest serif size that fits the space left above the facts
+    title = _card_text(item.title) or "Hack2Rise pick"
+    title_top = top + 140 + (stamp.height + 6 if stamp else 0)
+    title_bottom = STUB_TOP - 40 - facts_h
+    size, lines, font = 96, [], _font("display", 96)
+    while size >= 44:
+        font = _font("display", size)
         lines = _wrap(draw, title, font, width)
-        if len(lines) <= 6 and len(lines) * int(size * 1.18) <= box_bottom - box_top:
+        if len(lines) * int(size * 1.12) <= title_bottom - title_top:
             break
         size -= 4
-    lines = lines[:6]
-    y = box_top
+    line_h = int(size * 1.12)
+    max_lines = max(1, (title_bottom - title_top) // line_h)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = _fit_line(draw, lines[-1] + " …", font, width)
+    y = title_top
     for line in lines:
-        draw.text((MARGIN, y), line, font=font, fill=white)
-        y += int(size * 1.18)
+        draw.text((x0, y), line, font=font, fill=ink)
+        y += line_h
 
-    # summary teaser (2 lines) when there is room
+    # summary teaser only when there are no facts (news, tools, credits)
     summary = _card_text(item.summary)
-    if summary and y < box_bottom - 60:
-        small = _font(34, bold=False)
-        teaser = _wrap(draw, summary, small, width)[:2]
-        if teaser and len(_wrap(draw, summary, small, width)) > 2:
-            teaser[-1] = teaser[-1].rstrip(" .,") + "…"
-        y += 24
-        for line in teaser:
-            draw.text((MARGIN, y), line, font=small, fill=soft)
-            y += 46
+    if not rows and summary and y + 40 < STUB_TOP - 60:
+        small = _font("sans", 34)
+        teaser = _wrap(draw, summary, small, width)
+        room = max(0, (STUB_TOP - 50 - (y + 28)) // 48)
+        shown = teaser[: min(3, room)]
+        if shown and len(teaser) > len(shown):
+            shown[-1] = _fit_line(draw, shown[-1] + " …", small, width)
+        y += 28
+        for line in shown:
+            draw.text((x0, y), line, font=small, fill=muted)
+            y += 48
 
-    # footer: brand + date / tagline / site, each on its own line so nothing can overlap
-    draw.rectangle((MARGIN, 860, MARGIN + 120, 868), fill=accent)
-    footer_font = _font(40, bold=True)
-    sub_font = _font(28, bold=False)
-    draw.text((MARGIN, 888), _card_text(str(brand.get("name", "TechPulse"))), font=footer_font, fill=white)
-    stamp = (now or datetime.now(UTC)).astimezone(cfg.tz()).strftime("%d %b %Y")
-    draw.text((SIZE - MARGIN - draw.textlength(stamp, font=sub_font), 898), stamp, font=sub_font, fill=soft)
+    if rows:
+        y = STUB_TOP - 36 - len(rows) * row_h
+        draw.line((x0, y - 12, right - PAD, y - 12), fill=rule, width=2)
+        for key, value in rows:
+            draw.text((x0, y + 14), key, font=label_font, fill=accent)
+            draw.text((x0 + 150, y + 6), _fit_line(draw, value, value_font, width - 150), font=value_font, fill=ink)
+            y += row_h
+
+    if stamp:
+        image.paste(stamp, (x0 - 10, top + 128), stamp)
+
+    # stub: brand, tagline, site, date
+    stub_y = STUB_TOP + 34
+    draw.text((x0, stub_y), name, font=_font("display", 44), fill=ink)
+    stamp_date = now.astimezone(cfg.tz()).strftime("%d %b %Y").upper()
+    draw.text((right - PAD, stub_y + 12), stamp_date, font=mono_small, fill=muted, anchor="ra")
     tagline = _card_text(str(brand.get("tagline") or "For student builders"))
-    tagline_lines = _wrap(draw, tagline, sub_font, width)
-    draw.text((MARGIN, 942), tagline_lines[0] if tagline_lines else "", font=sub_font, fill=soft)
+    sub = _font("sans", 26)
+    draw.text((x0, stub_y + 62), _fit_line(draw, tagline, sub, width), font=sub, fill=muted)
     site = urlparse(str(brand.get("site_url") or "")).netloc
-    if site:
-        draw.text((MARGIN, 984), site, font=sub_font, fill=accent)
+    hashtags = " ".join(f"#{t}" for t in (brand.get("hashtags") or [])[:2])
+    foot = "  ·  ".join(b for b in (site, hashtags) if b)
+    if foot:
+        draw.text((x0, stub_y + 100), _fit_line(draw, foot, _font("sans_bold", 24), width), font=_font("sans_bold", 24),
+                  fill=accent)
 
     path = out_dir / f"{item.id}.jpg"
-    quality = 90
+    quality = 92
     while True:
         image.save(path, "JPEG", quality=quality, optimize=True, progressive=True)
         if path.stat().st_size <= MAX_BYTES or quality <= 40:

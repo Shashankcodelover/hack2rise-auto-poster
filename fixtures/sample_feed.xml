@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
   <channel>
-    <title>TechPulse: top picks for student builders</title>
+    <title>Hack2Rise: top picks for student builders</title>
     <link>https://final-techpullse.vercel.app</link>
     <description>Hackathons, deadlines and developer tools for engineering students.</description>
     <item>
