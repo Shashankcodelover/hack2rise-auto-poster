@@ -32,6 +32,7 @@ class TelegramClient:
         max_attempts: int = 3,
         backoff: float = 1.0,
         timeout: float = 20,
+        max_wait: float = 60,
         sleep: SleepFn = time.sleep,
     ):
         self.token = token
@@ -39,6 +40,7 @@ class TelegramClient:
         self.max_attempts = max_attempts
         self.backoff = backoff
         self.timeout = timeout
+        self.max_wait = max_wait
         self.sleep = sleep
 
     def call(self, method: str, payload: dict[str, Any] | None = None, files: dict[str, Any] | None = None) -> Any:
@@ -56,6 +58,7 @@ class TelegramClient:
             f"{API_BASE}/bot{self.token}/{method}",
             max_attempts=self.max_attempts,
             backoff=self.backoff,
+            max_wait=self.max_wait,
             sleep=self.sleep,
             **kwargs,
         )
@@ -137,6 +140,7 @@ class TelegramAdapter(Adapter):
             max_attempts=int(self.cfg.get("http.max_attempts", 3)),
             backoff=float(self.cfg.get("http.backoff_base", 1.0)),
             timeout=float(self.cfg.get("http.timeout", 20)),
+            max_wait=float(self.cfg.get("http.max_retry_wait", 60)),
             sleep=self.sleep,
         )
 

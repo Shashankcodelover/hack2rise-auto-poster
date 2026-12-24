@@ -52,8 +52,8 @@ Add the secrets, then set `enabled: true` for the platform in `config.yaml` and 
 
 | Platform | Secrets | Expires |
 |---|---|---|
-| LinkedIn | `LINKEDIN_ACCESS_TOKEN` (scopes `openid profile w_member_social`); optional `LINKEDIN_PERSON_URN` | ~60 days, warned 7 days before |
-| Instagram | `IG_USER_ID`, `IG_ACCESS_TOKEN`, `IG_API_HOST` = `graph.instagram.com` for Instagram Login tokens | 60 days, warned 7 days before |
+| LinkedIn | `LINKEDIN_ACCESS_TOKEN` (scopes `openid profile w_member_social`); optional `LINKEDIN_PERSON_URN` | ~60 days, warned 1–2 weeks before |
+| Instagram | `IG_USER_ID`, `IG_ACCESS_TOKEN`, `IG_API_HOST` = `graph.instagram.com` for Instagram Login tokens | 60 days, warned 1–2 weeks before |
 | Instagram auto-refresh | `GH_PAT` (fine-grained, **Secrets: Read and write** on this repo) | your choice |
 | Bluesky | `BLUESKY_HANDLE`, `BLUESKY_APP_PASSWORD` (an App Password, never your login password) | never |
 | Mastodon | `MASTODON_INSTANCE` (e.g. `mastodon.social`), `MASTODON_ACCESS_TOKEN` (scopes `write:statuses write:media`) | never |

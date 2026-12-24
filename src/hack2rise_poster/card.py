@@ -51,7 +51,9 @@ def _flatten(image: Image.Image) -> Image.Image:
         canvas = Image.new("RGB", rgba.size, (255, 255, 255))
         canvas.paste(rgba, mask=rgba.split()[-1])
         return canvas
-    return image
+    if image.mode.startswith("I"):  # 16-bit greyscale: scale to 8 bits
+        image = image.convert("I").point(lambda v: v * (1 / 256)).convert("L")
+    return image if image.mode == "RGB" else image.convert("RGB")  # palette, CMYK, grey: JPEG needs RGB
 
 
 def download_image(url: str, session: requests.Session, max_bytes: int, timeout: float) -> Image.Image:

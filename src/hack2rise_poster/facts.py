@@ -132,7 +132,7 @@ def parse_when(value: str | None, tz: tzinfo, *, end_of_day: bool = False, day_f
             if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
                 iso = datetime.combine(iso.date(), time(23, 59) if end_of_day else time(0, 0))
             iso = iso.replace(tzinfo=tz)
-        return iso
+        return iso.astimezone(tz)  # so its day and month are the ones the post shows
     cleaned = _TZ_WORDS.sub("", _ORDINAL.sub(r"\1", _DAY_WORDS.sub("", text))).strip(" ,")
     cleaned, lead_clock = _split_lead_time(cleaned)
     date_text, clock = _split_time(cleaned)
@@ -192,11 +192,16 @@ def clip(value: str | None, limit: int = MAX_FACT_CHARS) -> str:
 
 
 def is_closed(item: Item, now: datetime) -> bool:
-    return item.deadline is not None and item.deadline < now
+    """Registration has closed or, when no deadline could be read, the (single-day) event is over."""
+    if item.deadline is not None:
+        return item.deadline < now
+    if item.event_date is None or _DAY_RANGE.search(item.event_text):
+        return False
+    return item.event_date.date() < now.astimezone(item.event_date.tzinfo).date()
 
 
 def open_items(items: list[Item], now: datetime) -> tuple[list[Item], list[Item]]:
-    """Drop events whose registration has closed and renumber the rest 1..n (sheet order kept)."""
+    """Drop events that are closed or over and renumber the rest 1..n (sheet order kept)."""
     open_, closed = [], []
     for item in items:
         (closed if is_closed(item, now) else open_).append(item)

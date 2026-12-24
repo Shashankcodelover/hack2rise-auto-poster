@@ -47,7 +47,8 @@ ai:
   # so a model retirement never breaks the bot. Edit freely.
   models: ["gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest", "gemini-3.1-flash-lite"]
   discover: true    # if every model above is refused, ask Gemini which Flash models this key can use
-  timeout: 45
+  timeout: 45       # seconds per call
+  max_seconds: 180  # AI time for the whole run; after that templates write the posts
 
 platforms:
   discord:
@@ -108,9 +109,9 @@ http:
   max_retry_wait: 60    # longest wait on a rate limit before giving up on that platform for this run
 
 state:
-  max_log_entries: 500
+  max_log_entries: 5000   # about 8 months of posts; older ones are forgotten and could be posted again
 
 tokens:
-  warn_days_before_expiry: 7
+  warn_days_before_expiry: 14   # checked weekly, so you always get at least a week's notice
   linkedin_lifetime_days: 60
   instagram_lifetime_days: 60

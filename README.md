@@ -11,7 +11,7 @@ Hack2Rise ("Check it against your CIE timetable before you register").
 - **Cost: zero.** GitHub Actions is free for public repos, every platform API used is free, and AI writing uses
   Gemini's free tier. If AI is unavailable, built-in templates write the post (no network, no cost). Keep billing
   **off** in Google AI Studio and nothing can ever be charged.
-- **Accurate.** Deadlines are read from the sheet in IST. Events whose registration has closed are never posted.
+- **Accurate.** Deadlines are read from the sheet in IST. Events whose registration has closed (or that are over) are never posted.
   AI text that mentions an amount or date not in your sheet is rejected and rewritten, or replaced by the template.
 - **You only fill in credentials.** Every platform is optional: a missing secret just skips that platform.
 - **Never double-posts.** Every post is recorded in `state/posted_log.json`, committed back to the repo.
@@ -108,7 +108,7 @@ Needs only `TELEGRAM_BOT_TOKEN` + `TELEGRAM_OWNER_CHAT_ID`.
 3. **Auth** tab → **OAuth 2.0 tools → Token generator** → scopes `openid profile w_member_social` → sign in → copy the
    access token → secret `LINKEDIN_ACCESS_TOKEN`. (`LINKEDIN_PERSON_URN` is optional; it is looked up automatically.)
 4. `config.yaml` → `platforms.linkedin.enabled: true`.
-- **Expires after about 60 days; this product has no refresh.** The weekly health check messages you 7 days before.
+- **Expires after about 60 days; this product has no refresh.** The weekly health check messages you 1 to 2 weeks before.
   Renewing takes 2 minutes: repeat step 3 and update the secret. The new token is detected automatically.
 - The API version is chosen automatically (`version: auto`) and moves to an older one by itself if LinkedIn refuses.
 
@@ -121,7 +121,7 @@ Needs only `TELEGRAM_BOT_TOKEN` + `TELEGRAM_OWNER_CHAT_ID`.
    `instagram_content_publish` and leave `IG_API_HOST` empty.)
 4. `config.yaml` → `platforms.instagram.enabled: true`. **The repo must be public.**
 - The image is the event poster (fitted to Instagram's 4:5 – 1.91:1), or the Hack2Rise card when there is none.
-- **Token lasts 60 days.** The health check warns 7 days before. Optional auto-refresh (Instagram Login tokens only):
+- **Token lasts 60 days.** The health check warns 1 to 2 weeks before. Optional auto-refresh (Instagram Login tokens only):
   a fine-grained GitHub token with **Secrets: Read and write** on this repo → secret `GH_PAT`.
 - If posting fails with *Page Publishing Authorization*, complete PPA for the linked Facebook Page in Meta Business Suite.
 
@@ -188,9 +188,10 @@ pytest -q && ruff check .
 |---|---|
 | A platform shows `skipped: missing secret(s)` | Add the named secret (exact name) or leave the platform off. |
 | `token expired or lacks permission` | Renew that platform's token (section above) and update the secret. |
-| A Telegram "❌ … failed" alert | The other platforms still posted. Fix it; that platform is retried at the next slot. |
+| A Telegram "❌ … failed" alert | The other platforms still posted. Fix it; that platform catches up from the top of the sheet by itself. |
 | `skipped (registration closed …)` in the log | Working as intended: that event's deadline has passed. |
-| `nothing to post` | Every open event up to rank 10 is posted, or every deadline has passed: refresh the sheet. |
+| `nothing to post` / "📭 Nothing left to post" alert | Every open event up to rank 10 is posted, or every deadline has passed: refresh the sheet. |
+| Green run but nothing posted, yellow warning on the run page | Setup is not finished: the run summary lists which secrets are missing. |
 | `Source failed` | Re-publish the sheet as CSV, check `SHEET_CSV_URL`. |
 | `poster not used (…): posting text only` | The `image_url` is not a direct, public image link. Posts still went out. |
 | Instagram `repository is private` | Make the repo public (or host cards elsewhere and set `CARD_BASE_URL`). |
@@ -206,6 +207,9 @@ pytest -q && ruff check .
 - **Template posts** are checked for length, links and placeholders. AI posts additionally get banned phrases, hashtag
   limits and the invented-facts check (amounts and dates must appear in the sheet row).
 - **Discord** sends `allowed_mentions: {parse: []}` so sheet text can never ping `@everyone`.
+- **Each platform keeps its own place in the sheet.** A platform that fails, or one you switch on later, never holds up
+  the others.
+- **Re-running a job is safe:** every run reads the newest `posted_log.json`, saved after each single post.
 - **Token expiry** is tracked from the first day the poster sees a token (a short fingerprint, never the token itself).
 - **Fonts:** the card uses Gabarito, Newsreader and IBM Plex, bundled under the SIL Open Font License
   (`src/hack2rise_poster/fonts/`). Characters Gabarito lacks (such as ₹) are drawn from IBM Plex automatically.

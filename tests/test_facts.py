@@ -188,7 +188,7 @@ def test_run_with_every_event_closed_posts_nothing(root, session, sleep, caplog)
     caplog.set_level(logging.INFO)
     assert run(load_config(root), slot=1, dry_run=True, source_file=str(sheet), session=session,
                sleep=sleep, now=NOW) == 0
-    assert "registration deadline in the past" in caplog.text
+    assert "every event in it has closed" in caplog.text
 
 
 # ---------------------------------------------------------------- rendering with facts

@@ -69,6 +69,7 @@ DEFAULTS: dict[str, Any] = {
         "models": ["gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest", "gemini-3.1-flash-lite"],
         "discover": True,
         "timeout": 45,
+        "max_seconds": 180,
     },
     "poster": {"enabled": True, "max_download_mb": 15, "timeout": 20},
     "platforms": {
@@ -118,8 +119,8 @@ DEFAULTS: dict[str, Any] = {
         "x": {"enabled": False},
     },
     "http": {"max_attempts": 3, "backoff_base": 1.0, "timeout": 20, "max_retry_wait": 60},
-    "state": {"max_log_entries": 500},
-    "tokens": {"warn_days_before_expiry": 7, "linkedin_lifetime_days": 60, "instagram_lifetime_days": 60},
+    "state": {"max_log_entries": 5000},
+    "tokens": {"warn_days_before_expiry": 14, "linkedin_lifetime_days": 60, "instagram_lifetime_days": 60},
 }
 
 log = logging.getLogger("hack2rise_poster")
@@ -262,6 +263,9 @@ def _validate(data: dict[str, Any]) -> None:
     site = str(data["brand"].get("site_url") or "")
     if site and not re.fullmatch(r"https?://[^\s<>\"']+", site):
         raise ConfigError(f"brand.site_url must be a full http(s) link (got {site!r})")
+    for key in ("timeout", "max_seconds"):
+        if not _positive(data["ai"].get(key)):
+            raise ConfigError(f"ai.{key} must be a positive number of seconds")
     if not isinstance(data["ai"].get("discover", True), bool):
         raise ConfigError("ai.discover must be true or false")
     slots = data.get("slots")

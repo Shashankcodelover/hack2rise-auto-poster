@@ -7,8 +7,7 @@ from pathlib import Path
 
 import pytest
 import responses
-import yaml
-from conftest import FAKE_ENV, NOW, REPO, api
+from conftest import FAKE_ENV, NOW, REPO, api, load_workflow
 from PIL import Image
 
 from hack2rise_poster.__main__ import cmd_health, cmd_test_credentials, main
@@ -55,7 +54,7 @@ def test_health_warns_before_expiry_and_writes_heartbeat(root, cfg, fake_env, se
 def test_health_quiet_when_tokens_fresh(root, cfg, fake_env, session):
     with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
         assert cmd_health(cfg, session, now=NOW) == 0
-        assert len(rsps.calls) == 0
+        assert not [c for c in rsps.calls if "sendMessage" in c.request.url]  # checks run, no alert is sent
 
 
 def test_test_credentials_table(root, cfg, clean_env, session, capsys):
@@ -107,12 +106,6 @@ def test_env_example_matches_code():
     assert used - example == set(), f"used in code but missing from .env.example: {used - example}"
     assert example - used == set(), f"in .env.example but never used: {example - used}"
     assert example == set(ENV_NAMES)
-
-
-def load_workflow(name: str) -> dict:
-    data = yaml.safe_load((REPO / ".github" / "workflows" / name).read_text(encoding="utf-8"))
-    data["on"] = data.get("on", data.get(True))
-    return data
 
 
 def test_post_workflow_contract():

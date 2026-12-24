@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -113,6 +114,7 @@ class AIWriter:
         self._gone: set[str] = set()  # models refused as unknown/retired during this run
         self._discovered: list[str] | None = None  # ListModels result, asked at most once per run
         self._key_refused = False
+        self._started: float | None = None  # first call; every call of the run shares ai.max_seconds
 
     @property
     def configured(self) -> list[str]:
@@ -149,6 +151,12 @@ class AIWriter:
                 ", ".join(self._discovered),
             )
         return list(self._discovered)
+
+    def out_of_time(self) -> bool:
+        """True once AI has used its share of the run: templates then finish the job inside the time limit."""
+        if self._started is None:
+            self._started = time.monotonic()
+        return time.monotonic() - self._started > float(self.cfg.get("ai.max_seconds", 180))
 
     def available(self) -> bool:
         return (
@@ -320,6 +328,9 @@ class AIWriter:
                     continue  # try what discovery found
                 break
             for model in models:
+                if self.out_of_time():
+                    log.warning("AI is too slow right now (over ai.max_seconds): using templates")
+                    return None
                 tried.add(model)
                 try:
                     texts = self._call_gemini(model, system, prompt, keys)

@@ -40,6 +40,12 @@ def api(name: str) -> dict:
     return json.loads((API / name).read_text(encoding="utf-8"))
 
 
+def load_workflow(name: str) -> dict:
+    data = yaml.safe_load((REPO / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+    data["on"] = data.get("on", data.get(True))
+    return data
+
+
 def deep_merge(base: dict, override: dict) -> dict:
     for key, value in override.items():
         if isinstance(value, dict) and isinstance(base.get(key), dict):

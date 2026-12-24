@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import logging
+import os
 import time
 
 import requests
@@ -13,6 +14,13 @@ from .adapters.telegram import TelegramClient
 from .config import Config, env, redact
 
 log = logging.getLogger("hack2rise_poster")
+
+
+def annotate(level: str, message: str) -> None:
+    """Show a message on the GitHub Actions run page (level: warning or error). Does nothing elsewhere."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        text = redact(message).replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+        print(f"::{level}::{text}", flush=True)
 
 
 class Notifier:
@@ -32,6 +40,7 @@ class Notifier:
                 session or make_session(),
                 max_attempts=int(cfg.get("http.max_attempts", 3)),
                 backoff=float(cfg.get("http.backoff_base", 1.0)),
+                max_wait=float(cfg.get("http.max_retry_wait", 60)),
                 sleep=sleep,
             )
             if token and self.chat_id

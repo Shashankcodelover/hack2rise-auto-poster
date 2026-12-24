@@ -17,7 +17,7 @@ from .adapters.base import make_session, request_with_retry
 from .ai import GEMINI_BASE, flash_text_models
 from .card import PosterError, download_image
 from .config import Config, ConfigError, env, install_redaction, load_config, redact, setup_logging
-from .notify import Notifier
+from .notify import Notifier, annotate
 from .runner import TOKEN_SECRETS, build_adapters, run
 from .sources import SourceError, fetch_items
 from .state import State
@@ -82,6 +82,28 @@ def refresh_instagram(cfg, state: State, token: str, meta: dict, session: reques
     return state.set_token_issued("instagram", new, today, expires)
 
 
+def check_live_platforms(cfg, session: requests.Session, notifier: Notifier) -> list[str]:
+    """Test every platform that is switched on with its secrets set; alert the owner about broken ones."""
+    broken: list[str] = []
+    for adapter in build_adapters(cfg, session, dry_run=False):
+        if not adapter.enabled():
+            continue
+        try:
+            ok, message = adapter.check_credentials()
+        except requests.RequestException as exc:  # a network blip is not a broken credential
+            log.warning("%s: could not be checked: %s", adapter.name, redact(exc))
+            continue
+        except Exception as exc:
+            ok, message = False, str(exc)
+        message = redact(message)
+        log.info("%s: %s (%s)", adapter.name, "ok" if ok else "BROKEN", message)
+        if not ok:
+            broken.append(adapter.name)
+            annotate("error", f"{adapter.name} credential check failed: {message}")
+            notifier.send(f"⚠️ <b>{html.escape(adapter.title)}</b> stopped working\n{html.escape(message)[:600]}")
+    return broken
+
+
 def cmd_health(cfg, session: requests.Session | None = None, now: datetime | None = None) -> int:
     install_redaction()
     session = session or make_session()
@@ -112,6 +134,7 @@ def cmd_health(cfg, session: requests.Session | None = None, now: datetime | Non
                 f"⚠️ <b>{title} token</b> expires in {max(left, 0)} day(s) (around {expires}).\n"
                 f"Renew it (README → {title}), then update the GitHub secret {secret}."
             )
+    check_live_platforms(cfg, session, notifier)
     heartbeat = cfg.root / "state" / "heartbeat.txt"
     heartbeat.parent.mkdir(parents=True, exist_ok=True)
     heartbeat.write_text(now.replace(microsecond=0).isoformat() + "\n", encoding="utf-8")

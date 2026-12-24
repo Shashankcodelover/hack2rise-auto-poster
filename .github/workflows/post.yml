@@ -89,7 +89,15 @@ jobs:
           # Before setup there is no sheet: scheduled runs stop here quietly instead of failing 3 times a day.
           if [ "$EVENT_NAME" = "schedule" ] && [ -z "$SHEET_CSV_URL" ] && [ -z "$SOURCE_URL" ]; then
             mode=idle
-            echo "::notice::No SHEET_CSV_URL or SOURCE_URL secret yet: nothing to post. See docs/SETUP_CHECKLIST.md."
+            echo "::warning::NOTHING WAS POSTED: the SHEET_CSV_URL secret is not set yet. See docs/SETUP_CHECKLIST.md."
+            {
+              echo "## ⚠️ Nothing was posted: setup is not finished"
+              echo "Add these in Settings → Secrets and variables → Actions (guide: docs/SETUP_CHECKLIST.md):"
+              echo "- SHEET_CSV_URL: missing"
+              for name in DISCORD_WEBHOOK_URL TELEGRAM_BOT_TOKEN TELEGRAM_CHANNEL_ID TELEGRAM_OWNER_CHAT_ID; do
+                if [ -n "${!name:-}" ]; then echo "- $name: set ✅"; else echo "- $name: missing"; fi
+              done
+            } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
           fi
           case "$dry" in true|false) ;; *) dry=true ;; esac
           # Keep only safe characters from the free-text input.
@@ -103,6 +111,10 @@ jobs:
           echo "slot=$slot mode=$mode dry_run=$dry platforms=${platforms:-all}"
 
       - uses: actions/checkout@v5
+        with:
+          # The branch's newest commit, not the one that triggered the run: "Re-run jobs" or a queued run
+          # would otherwise read an old posted_log.json and post the same event twice.
+          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-python@v6
         with:

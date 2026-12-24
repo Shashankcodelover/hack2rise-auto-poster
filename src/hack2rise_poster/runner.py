@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import logging
 import os
 import shutil
@@ -20,9 +21,9 @@ from .card import PosterError, PosterSet, make_instagram_image, prepare_poster
 from .config import Config, ConfigError, env, install_redaction, redact
 from .facts import open_items
 from .models import Item, Post, Result
-from .notify import Notifier
+from .notify import Notifier, annotate
 from .render import Renderer
-from .select import select_item
+from .select import select_per_platform
 from .sources import SourceError, fetch_items
 from .state import State
 from .validate import PlatformSpec, parse_banned_phrases, spec_for, validate_post
@@ -255,14 +256,18 @@ def prepare_instagram(
 # ---------------------------------------------------------------- reporting
 
 
-def write_step_summary(slot: int, item: Item | None, results: list[Result], posts: dict[str, Post]) -> None:
+def write_step_summary(
+    slot: int, item_of: dict[str, Item], results: list[Result], posts: dict[str, Post]
+) -> None:
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not path:
         return
     icons = {"ok": "✅", "failed": "❌", "skipped": "⏭️", "dry_run": "🧪"}
     lines = [f"## Hack2Rise slot {slot}"]
-    if item:
-        lines.append(f"**Item:** [{item.title}]({item.url})")
+    for item in {i.id: i for i in item_of.values()}.values():
+        names = [name for name, chosen in item_of.items() if chosen.id == item.id]
+        only = "" if len(names) == len(item_of) else f" ({', '.join(names)})"
+        lines += [f"**Item:** [{item.title}]({item.url}){only}", ""]
     lines += ["", "| Platform | Status | Text from | Detail |", "|---|---|---|---|"]
     for r in results:
         origin = posts[r.platform].origin if r.platform in posts else "-"
@@ -282,6 +287,36 @@ def log_results(results: list[Result]) -> None:
 
 
 # ---------------------------------------------------------------- main flow
+
+
+def publish_one(
+    cfg: Config,
+    adapter: Adapter,
+    post: Post,
+    item: Item,
+    slot: int,
+    session: requests.Session,
+    dry_run: bool,
+    sleep: SleepFn,
+    poster: PosterSet | None,
+    now: datetime,
+) -> Result:
+    """Attach the image and publish one post. Never raises: every problem becomes a 'failed' Result."""
+    adapter.slot = slot
+    attach_poster(adapter, post, item, poster, dry_run)
+    if post.problems:
+        return Result(adapter.name, "failed", error="post failed validation: " + "; ".join(post.problems))
+    if adapter.name == "instagram":
+        try:
+            reason = prepare_instagram(cfg, item, post, session, dry_run, sleep, poster, now)
+        except Exception as exc:
+            reason = f"card could not be prepared: {exc}"
+        if reason:
+            return Result(adapter.name, "failed", error=redact(reason))
+    try:
+        return adapter.publish(post)
+    except Exception as exc:  # adapters already catch; this is the last guard
+        return Result(adapter.name, "failed", error=redact(f"unexpected error: {exc!r}"))
 
 
 def run(
@@ -326,86 +361,87 @@ def run(
         items = fetch_items(cfg, session, source_file, dry_run)
     except SourceError as exc:
         log.error("source failed: %s", exc)
-        notifier.send(f"❌ <b>Source failed</b> (slot {slot})\n{redact(exc)}")
-        write_step_summary(slot, None, results, {})
+        annotate("error", f"Source failed: {exc}")
+        notifier.send(f"❌ <b>Source failed</b> (slot {slot})\n{html.escape(redact(exc))}")
+        write_step_summary(slot, {}, results, {})
         return 1
 
     items, closed = open_items(items, now)
     for gone in closed:
-        log.info("skipped (registration closed %s): %s", gone.deadline.isoformat() if gone.deadline else "?",
-                 gone.title)
-    items = items[: int(cfg.get("source.max_items", 10))]
-    if not items:
-        log.info("nothing to post: every item in the source has a registration deadline in the past")
-        write_step_summary(slot, None, results, {})
+        reason = f"registration closed {gone.deadline.isoformat()}" if gone.deadline else "event is over"
+        log.info("skipped (%s): %s", reason, gone.title)
+    if not participating:
+        message = "Nothing was posted: no platform is ready. Add its secrets and set enabled: true in config.yaml."
+        log.warning(message)
+        if not dry_run:
+            annotate("warning", message)
+        write_step_summary(slot, {}, results, {})
         return 0
 
-    item = select_item(
-        items, slot, [a.name for a in participating], state, top_n, int(cfg.get("source.max_items", 10))
-    )
-    if item is None:
-        log.info("nothing to post: every item up to rank %s is already posted", cfg.get("source.max_items"))
-        write_step_summary(slot, None, results, {})
+    max_items = int(cfg.get("source.max_items", 10))
+    items = items[:max_items]
+    # Each platform moves through the list on its own, so one that keeps failing never holds up the others.
+    choice = select_per_platform(items, slot, [a.name for a in participating], state, top_n, max_items)
+    groups: dict[str, tuple[Item, list[Adapter]]] = {}
+    for adapter in participating:
+        chosen = choice[adapter.name]
+        if chosen is None:
+            results.append(Result(adapter.name, "skipped", error="nothing new to post here"))
+        else:
+            groups.setdefault(chosen.id, (chosen, []))[1].append(adapter)
+    if not groups:
+        why = f"every open item up to rank {max_items} is already posted" if items else "every event in it has closed"
+        log.info("nothing to post: %s", why)
+        if not dry_run:
+            annotate("warning", f"Nothing to post: {why}. Add new events to the sheet.")
+            if slot == 1:  # once a day, not three times
+                notifier.send(f"📭 <b>Nothing left to post</b>: {why}.\nAdd new events to your sheet.")
+        write_step_summary(slot, {}, results, {})
         return 0
-    log.info("selected #%d: %s (%s)", item.rank, item.title, item.url)
 
     posts: dict[str, Post] = {}
+    item_of: dict[str, Item] = {}
     attempted = 0
     succeeded = 0
     save_failed = False
     work_dir = Path(tempfile.mkdtemp(prefix="hack2rise-poster-"))
     try:
-        to_publish: list[Adapter] = []
-        for adapter in participating:
-            if state.is_posted(item.id, adapter.name):
-                results.append(Result(adapter.name, "skipped", error="already posted"))
-            else:
-                to_publish.append(adapter)
         for platform, secret in TOKEN_SECRETS:
             token = env(secret)
             if token and not dry_run:
                 state.touch_token(platform, token, now.date())
+        style = load_style_guide(cfg)
+        writer = AIWriter(cfg, style, session, now)
+        banned = parse_banned_phrases(style)
 
-        poster: PosterSet | None = None
-        if to_publish:
-            if any(a.wants_poster() or a.name == "instagram" for a in to_publish):
+        for item, adapters in groups.values():
+            log.info("selected #%d: %s (%s) for %s", item.rank, item.title, item.url,
+                     ", ".join(a.name for a in adapters))
+            poster: PosterSet | None = None
+            if any(a.wants_poster() or a.name == "instagram" for a in adapters):
                 poster = get_poster(cfg, item, session, dry_run, work_dir)
             with_poster = poster is not None or (dry_run and bool(item.image_url) and cfg.get("poster.enabled", True))
-            style = load_style_guide(cfg)
-            writer = AIWriter(cfg, style, session, now)
-            posts = build_posts(
-                cfg, item, slot, to_publish, Renderer(cfg, now), writer, parse_banned_phrases(style), bool(with_poster)
+            posts.update(
+                build_posts(cfg, item, slot, adapters, Renderer(cfg, now), writer, banned, bool(with_poster))
             )
-
-        for adapter in to_publish:
-            post = posts[adapter.name]
-            adapter.slot = slot
-            attach_poster(adapter, post, item, poster, dry_run)
-            if adapter.name == "instagram" and not post.problems:
-                try:
-                    reason = prepare_instagram(cfg, item, post, session, dry_run, sleep, poster, now)
-                except Exception as exc:
-                    reason = f"card could not be prepared: {exc}"
-                if reason:
-                    log.warning("instagram skipped: %s", reason)
-                    results.append(Result(adapter.name, "skipped", error=redact(reason)))
-                    continue
-            if post.problems:
-                result = Result(adapter.name, "failed", error="post failed validation: " + "; ".join(post.problems))
-            else:
-                try:
-                    result = adapter.publish(post)
-                except Exception as exc:  # adapters already catch; this is the last guard
-                    result = Result(adapter.name, "failed", error=redact(f"unexpected error: {exc!r}"))
-            results.append(result)
-            if result.status in ("ok", "failed"):
-                attempted += 1
-            if result.status == "ok":
-                succeeded += 1
-                state.record(item.id, adapter.name, result.post_id, slot)
-            elif result.status == "failed":
-                log.error("%s failed: %s", adapter.name, result.error)
-                notifier.platform_failed(adapter.name, item.title, result.error or "unknown error")
+            for adapter in adapters:
+                item_of[adapter.name] = item
+                post = posts[adapter.name]
+                result = publish_one(cfg, adapter, post, item, slot, session, dry_run, sleep, poster, now)
+                results.append(result)
+                if result.status in ("ok", "failed"):
+                    attempted += 1
+                if result.status == "ok":
+                    succeeded += 1
+                    state.record(item.id, adapter.name, result.post_id, slot)
+                    try:  # saved after every post: even a killed run remembers what went out
+                        state.save()
+                    except Exception as exc:
+                        log.warning("state not saved yet (%s): trying again at the end", exc)
+                elif result.status == "failed":
+                    log.error("%s failed: %s", adapter.name, result.error)
+                    annotate("error", f"{adapter.name} failed: {result.error}")
+                    notifier.platform_failed(adapter.name, item.title, result.error or "unknown error")
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
         if not dry_run:
@@ -419,7 +455,7 @@ def run(
 
     results.sort(key=lambda r: order.get(r.platform, 99))
     log_results(results)
-    write_step_summary(slot, item, results, posts)
+    write_step_summary(slot, item_of, results, posts)
     if save_failed:
         return 1
     if attempted and not succeeded:

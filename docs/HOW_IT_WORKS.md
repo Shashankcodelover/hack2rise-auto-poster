@@ -13,7 +13,7 @@ flowchart TD
     M["🖱️ Run workflow button<br/>(post or check, slot, dry run)"] --> B
     B --> X["Drop events whose<br/>registration has closed"]
     X --> C["Pick the event for this slot<br/>slot 1 = 1st open event, 2 = 2nd, 3 = 3rd"]
-    C --> D{"Already posted<br/>everywhere?"}
+    C --> D{"Already posted on<br/>this platform?"}
     D -- yes --> E["Next backup<br/>rank 4 … 10"]
     D -- no --> P
     E --> P["Download the poster once<br/>(broken link → text-only)"]
@@ -34,7 +34,7 @@ Nobody types anything at post time. You keep the sheet up to date; the clock doe
 |---|---|---|
 | **Schedule**, 3 times a day | `.github/workflows/post.yml` | 03:30 UTC = **09:00 IST → slot 1**, 07:30 UTC = **13:00 IST → slot 2**, 12:30 UTC = **18:00 IST → slot 3**. Always posts for real. |
 | **Run workflow** button | GitHub → **Actions → post** | `mode = check` tests every credential, the sheet and poster links, and attaches a **post-preview** page with every post for all 3 slots (posts nothing). `mode = post` with `slot`, `dry_run` (true = only show) and `platforms` (e.g. `discord,telegram`). |
-| **Weekly health check** | `.github/workflows/health.yml` (Mondays) | Warns you on Telegram 7 days before LinkedIn/Instagram tokens expire, refreshes the Instagram token if `GH_PAT` is set, and makes a small heartbeat commit so GitHub never pauses the schedule. |
+| **Weekly health check** | `.github/workflows/health.yml` (Mondays) | Tests every platform that is on and alerts you if one stopped working, warns you 1 to 2 weeks before LinkedIn/Instagram tokens expire, refreshes the Instagram token if `GH_PAT` is set, and makes a small heartbeat commit so GitHub never pauses the schedule. |
 | **CI** on every push | `.github/workflows/ci.yml` | Runs the test suite, code lint and workflow lint. A green ✅ means the code is healthy. |
 
 GitHub's scheduler can start a few minutes late. That is normal and nothing is lost.
@@ -67,7 +67,7 @@ How the facts are read:
 
 - **Deadline** → "Sun, 20 Dec, 11:59 PM IST (closes in 8 days)". Read in IST, day-first (`05/12/2026` = 5 Dec).
   A date alone means 11:59 PM that day. **An event whose deadline has passed is never posted**; the next open event
-  moves up. Within 3 days of closing, posts open with "⏰ Closing soon".
+  moves up. With no deadline, an event is dropped the day after its date. Within 3 days of closing, posts open with "⏰ Closing soon".
 - A value that cannot be read safely (no year, two possible days, free text like "first week of Jan") is shown
   exactly as written and is **never** used to skip an event.
 - **Mode** "in-person"/"on-site" → Offline, "virtual"/"remote" → Online, both → Hybrid.
@@ -366,7 +366,7 @@ then the title is shortened. The event link is never dropped.
 |---|---|
 | Sheet | top events in rank order; forgiving headers; bad rows skipped; a web page instead of CSV gives a clear error |
 | Facts | 20+ date formats read correctly in IST; unsafe dates never guessed; closed events skipped and the rest renumbered; countdown wording |
-| Picking | slot k → k-th open event; already posted → next backup; nothing left → "nothing to post" |
+| Picking | slot k → k-th open event; already posted → next backup; nothing left → you are told once a day; each platform keeps its own place, so a broken one never stops the others |
 | Writing | every template, for an event and for a plain pick, renders, fits its limit, passes every check and matches a saved copy |
 | Accuracy | invented amounts and dates are caught; the AI gets one retry; templates are the fallback |
 | AI | broken JSON, 404/429/503, retired models (discovery), rejected key: all fall back without a crash |
@@ -377,7 +377,7 @@ then the title is shortened. The event link is never dropped.
 | Repo | every secret the code reads is in `.env.example` and passed by the workflow; schedules and slots are right |
 
 **Every day on GitHub:** each run has a summary table: platform, ✅ ok / ⏭️ skipped / ❌ failed, and whether AI or a
-template wrote it. **Silence is good news:** you only hear from it on Telegram when something needs you.
+template wrote it. Once Telegram is set up, **silence is good news:** you only hear from it when something needs you.
 
 ---
 
@@ -394,6 +394,6 @@ template wrote it. **Silence is good news:** you only hear from it on Telegram w
 ## 9. Current limits
 
 - **WhatsApp** needs your one tap (there is no free official API).
-- **LinkedIn tokens** must be renewed by hand about every 60 days (you are warned a week before).
+- **LinkedIn tokens** must be renewed by hand about every 60 days (you are warned 1 to 2 weeks before).
 - **X/Twitter** is not supported (the free X API is too limited).
 - Times are written in the time zone in `config.yaml` (`Asia/Kolkata`).

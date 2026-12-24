@@ -87,6 +87,9 @@ SHEET_ALIASES = {
     "sl_no": "rank",
 }
 _IMG_RE = re.compile(r"<img[^>]+src=[\"']([^\"']+)[\"']", re.I)
+_PUBLISHED_RE = re.compile(
+    r"^(https://docs\.google\.com/spreadsheets/d/(?:e/)?[A-Za-z0-9_-]+)/pub(?:html)?(?=[?#]|$)"
+)
 _NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
 
 
@@ -134,8 +137,13 @@ def _valid_url(url: str) -> bool:
 
 def normalize_sheet_url(url: str) -> str:
     """Accept a normal sheet link too: turn /edit links into the CSV export link (sheet must be link-shared)."""
-    if "/pub" in url or "output=csv" in url or "format=csv" in url:
+    if "output=csv" in url or "format=csv" in url:
         return url
+    published = _PUBLISHED_RE.match(url)
+    if published:  # published as a web page: the same link serves CSV with output=csv
+        page_gid = re.search(r"[#&?]gid=(\d+)", url)
+        tab = f"gid={page_gid.group(1)}&single=true&" if page_gid else ""
+        return f"{published.group(1)}/pub?{tab}output=csv"
     match = re.match(r"^https://docs\.google\.com/spreadsheets/d/([A-Za-z0-9_-]+)", url)
     if not match or match.group(1) == "e":
         return url

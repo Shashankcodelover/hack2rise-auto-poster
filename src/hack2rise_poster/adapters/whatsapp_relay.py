@@ -59,6 +59,7 @@ class WhatsAppRelayAdapter(Adapter):
             self.session,
             max_attempts=int(self.cfg.get("http.max_attempts", 3)),
             backoff=float(self.cfg.get("http.backoff_base", 1.0)),
+            max_wait=float(self.cfg.get("http.max_retry_wait", 60)),
             sleep=self.sleep,
         )
         owner = env("TELEGRAM_OWNER_CHAT_ID") or ""

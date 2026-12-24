@@ -89,7 +89,7 @@ def invented_facts(text: str, item: Item) -> list[str]:
         known.add(_value(match.group(1), match.group(2)))
     for match in _MONEY_RE.finditer(text):
         number, scale = (match.group(1), match.group(2)) if match.group(1) else (match.group(3), match.group(4))
-        if _value(number, scale) not in known and _value(number, None) not in known:
+        if _value(number, scale) not in known:  # the scale counts: "teams of 6" does not allow "₹6 lakh"
             amount = match.group(0).strip()
             problems.append(f"mentions an amount ({amount}) that is not in the item: copy amounts exactly")
     allowed = _day_months(source)

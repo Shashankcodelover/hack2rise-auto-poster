@@ -83,6 +83,7 @@ def request_with_retry(
     """Send with up to max_attempts tries.
 
     429 waits Retry-After / retry_after, 5xx backs off exponentially, 2xx and other 4xx return at once.
+    504 means "no answer in time", so the request may have landed: it is treated like a network error.
     Network errors are retried only when the request is idempotent or never reached the server,
     so a POST that may have landed is never sent twice.
     """
@@ -108,6 +109,8 @@ def request_with_retry(
             log.warning("rate limited (429), waiting %.1fs before retry", min(wait, max_wait))
             sleep(min(wait, max_wait))
             continue
+        if resp.status_code == 504 and not idempotent:
+            return resp
         if resp.status_code >= 500:
             log.warning("server error %d (attempt %d/%d), retrying", resp.status_code, attempt, max_attempts)
             sleep(delay)
