@@ -5,7 +5,7 @@ brand:
   name: Hack2Rise
   # The link every post sends students to (once, as a call to action). The SITE_URL secret/variable
   # overrides it, so a new domain needs no code change.
-  site_url: https://final-techpullse.vercel.app
+  site_url: https://hack2rise.tech
   tagline: Every hackathon in India, checked against your exam timetable
   cta: Check it against your CIE timetable before you register   # one line under each post
   color: "#FAF9F5"      # card paper

@@ -98,7 +98,7 @@ def fake_env(clean_env):
 
 @pytest.fixture
 def item() -> Item:
-    url = "https://final-techpullse.vercel.app/hackathons/sih-2026"
+    url = "https://hack2rise.tech/hackathons/sih-2026"
     return Item(
         id=item_id_for(url),
         rank=1,

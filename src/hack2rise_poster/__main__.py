@@ -135,6 +135,12 @@ def cmd_health(cfg, session: requests.Session | None = None, now: datetime | Non
                 f"Renew it (README → {title}), then update the GitHub secret {secret}."
             )
     check_live_platforms(cfg, session, notifier)
+    problem = dead_link(session, cfg.brand["site_url"]) if cfg.brand.get("site_url") else None
+    if problem:
+        log.error("site link: %s", problem)
+        annotate("error", f"The site link in every post is broken: {problem}")
+        notifier.send(f"⚠️ <b>The link in every post is broken</b>\n{html.escape(problem)}\n"
+                      "Fix the site, or set the repository variable SITE_URL to the right address.")
     heartbeat = cfg.root / "state" / "heartbeat.txt"
     heartbeat.parent.mkdir(parents=True, exist_ok=True)
     heartbeat.write_text(now.replace(microsecond=0).isoformat() + "\n", encoding="utf-8")
@@ -183,6 +189,31 @@ def _check_posters(cfg, session: requests.Session, items) -> tuple[str, str]:
     if problems:
         return "WARN", detail + " (those posts go out without a poster): " + "; ".join(problems)
     return "OK", detail
+
+
+def dead_link(session: requests.Session, url: str) -> str | None:
+    """Why students cannot open this page, or None. Only clear answers count: many sites refuse bots."""
+    try:
+        resp = session.get(url, timeout=15, stream=True)
+    except requests.RequestException as exc:
+        log.warning("link could not be checked: %s", redact(exc))
+        return None
+    with resp:
+        if resp.status_code in (404, 410):
+            return f"{url} does not exist (HTTP {resp.status_code})"
+        if resp.status_code == 401:
+            return f"{url} asks for a login (HTTP 401): make the site public"
+    return None
+
+
+def _check_links(cfg, session: requests.Session, items) -> tuple[str, str]:
+    """Open the brand site and the link of each of today's top items, as a student would."""
+    top = [i.url for i in items if i.rank <= int(cfg.get("source.top_n", 3))]
+    links = list(dict.fromkeys(u for u in [cfg.brand.get("site_url"), *top] if u))
+    problems = [p for p in (dead_link(session, u) for u in links) if p]
+    if problems:
+        return "FAIL", "; ".join(problems)
+    return "OK", f"no dead links among {len(links)} (site and today's top items)"
 
 
 def write_check_summary(rows: list[tuple[str, str, str]]) -> None:
@@ -241,6 +272,7 @@ def cmd_test_credentials(cfg, session: requests.Session | None = None) -> int:
         items = fetch_items(cfg, session)
         top = items[0].title[:60] if items else "?"
         rows.append(("source", "OK", f"{len(items)} item(s); top: {top}"))
+        rows.append(("links", *_check_links(cfg, session, items)))
         if cfg.get("poster.enabled", True):
             rows.append(("posters", *_check_posters(cfg, session, items)))
     except (SourceError, ConfigError) as exc:

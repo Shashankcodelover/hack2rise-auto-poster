@@ -11,7 +11,7 @@ from conftest import FAKE_ENV, IST, NOW, api, load_workflow, write_config
 from PIL import Image
 
 import hack2rise_poster.ai as ai
-from hack2rise_poster.__main__ import cmd_health
+from hack2rise_poster.__main__ import _check_links, cmd_health, dead_link
 from hack2rise_poster.adapters.base import request_with_retry
 from hack2rise_poster.card import _flatten, save_jpeg_under
 from hack2rise_poster.config import load_config
@@ -199,6 +199,24 @@ def test_health_reports_a_broken_platform(root, fake_env, session, net, sent, cl
     net.post(TG.replace("sendMessage", "getChat"), json={"ok": True, "result": {"first_name": "Owner"}})
     assert cmd_health(load_config(root), session, NOW) == 0
     assert len(sent) == 1 and "Discord" in sent[0]["text"] and "webhook not found" in sent[0]["text"]
+
+
+@pytest.mark.parametrize(("status", "words"), [(404, "does not exist"), (401, "asks for a login")])
+def test_dead_site_link_is_reported(root, clean_env, session, net, sent, status, words):
+    for name in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_OWNER_CHAT_ID"):
+        clean_env.setenv(name, FAKE_ENV[name])
+    cfg = load_config(root)
+    net.get(cfg.brand["site_url"], status=status)
+    net.post(TG.replace("sendMessage", "getChat"), json={"ok": True, "result": {"first_name": "Owner"}})
+    assert cmd_health(cfg, session, NOW) == 0
+    assert len(sent) == 1 and words in sent[0]["text"]
+    assert _check_links(cfg, session, [])[0] == "FAIL"
+
+
+@pytest.mark.parametrize("status", [200, 403, 503])
+def test_unclear_answers_are_not_called_dead(session, net, status):
+    net.get("https://x.org/e", status=status)
+    assert dead_link(session, "https://x.org/e") is None
 
 
 @pytest.mark.parametrize(("name", "job"), [("post.yml", "run"), ("health.yml", "health")])

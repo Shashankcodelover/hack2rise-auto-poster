@@ -81,8 +81,8 @@ class TestValidate:
         assert any("other than the item URL" in p for p in problems)
 
     def test_site_url_allowed(self, item, spec):
-        text = f"{item.url}\nMore: <https://final-techpullse.vercel.app>"
-        assert validate_post("discord", text, item, spec, allowed_urls=["https://final-techpullse.vercel.app"]) == []
+        text = f"{item.url}\nMore: <https://hack2rise.tech>"
+        assert validate_post("discord", text, item, spec, allowed_urls=["https://hack2rise.tech"]) == []
 
     def test_banned_phrase(self, item, spec):
         problems = validate_post("discord", f"A game-changer! {item.url}", item, spec, banned=["game-changer"])

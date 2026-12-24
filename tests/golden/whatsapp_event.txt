@@ -11,6 +11,6 @@ Teams of 6 can register for the college-level round. Winners get ₹1,00,000 per
 👥 Team: up to 6 members
 🏢 By: Ministry of Education
 
-👉 Register: https://final-techpullse.vercel.app/hackathons/sih-2026
+👉 Register: https://hack2rise.tech/hackathons/sih-2026
 
-🎯 _Check it against your CIE timetable before you register:_ https://final-techpullse.vercel.app
+🎯 _Check it against your CIE timetable before you register:_ https://hack2rise.tech

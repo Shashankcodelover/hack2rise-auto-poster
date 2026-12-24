@@ -53,7 +53,7 @@ Copy [`docs/SHEET_TEMPLATE.csv`](docs/SHEET_TEMPLATE.csv) into a Google Sheet (*
 |---|---|---|---|
 | `rank` | yes | `1` | Slot 1 posts the 1st open event, slot 2 the 2nd, slot 3 the 3rd. Ranks 4–10 are backups. |
 | `title` | yes | `Smart India Hackathon 2026: internal round registrations open` | |
-| `url` | yes | `https://final-techpullse.vercel.app/hackathons/sih-2026` | The "Register" link. Must start with http(s). |
+| `url` | yes | `https://hack2rise.tech/hackathons/sih-2026` | The "Register" link. Must start with http(s). |
 | `summary` | | `Teams of 6 can register for the college-level round.` | One or two sentences. |
 | `image_url` | | `https://…/poster.jpg` | The event poster: attached on every platform. Google Drive share links work. |
 | `deadline` | | `20/12/2026 11:59 PM` | Registration close. **Past deadline = never posted.** |
@@ -186,6 +186,7 @@ pytest -q && ruff check .
 
 | Symptom | Fix |
 |---|---|
+| `links` ❌ in the check, or "The link in every post is broken" | Students cannot open that page. Make the site public, or set the variable `SITE_URL` to the right address. |
 | A platform shows `skipped: missing secret(s)` | Add the named secret (exact name) or leave the platform off. |
 | `token expired or lacks permission` | Renew that platform's token (section above) and update the secret. |
 | A Telegram "❌ … failed" alert | The other platforms still posted. Fix it; that platform catches up from the top of the sheet by itself. |
