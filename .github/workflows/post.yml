@@ -37,7 +37,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       GITHUB_REPO_VISIBILITY: ${{ github.event.repository.visibility }}
       SHEET_CSV_URL: ${{ secrets.SHEET_CSV_URL }}
@@ -59,6 +59,9 @@ jobs:
       BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
       MASTODON_INSTANCE: ${{ secrets.MASTODON_INSTANCE }}
       MASTODON_ACCESS_TOKEN: ${{ secrets.MASTODON_ACCESS_TOKEN }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
       GH_PAT: ${{ secrets.GH_PAT }}
     steps:
       - name: Resolve slot and mode
@@ -135,10 +138,11 @@ jobs:
         timeout-minutes: 5
         run: python -m hack2rise_poster test-credentials
 
-      # Every post for today's 3 slots on one page, plus the Instagram cards (download it from the run page).
+      # Every post for today's 3 slots on one page, plus the Instagram cards and (when YouTube or Reels is on)
+      # the 3 videos. Download it from the run page.
       - name: Build post preview
         if: always() && env.MODE == 'check'
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: python -m hack2rise_poster preview --ai
 
       - name: Upload post preview
@@ -152,7 +156,7 @@ jobs:
 
       - name: Post
         if: env.MODE == 'post'
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: |
           args=(run --slot "$SLOT" --platforms "$PLATFORMS")
           if [ "$DRY_RUN" = "true" ]; then

@@ -199,6 +199,7 @@ class Adapter:
     title = "Base"
     required_secrets: tuple[str, ...] = ()
     optional_secrets: tuple[str, ...] = ()
+    needs_video = False  # True: posts the short vertical video (YouTube Shorts, Instagram Reels)
 
     def __init__(
         self,

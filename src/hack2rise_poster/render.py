@@ -13,7 +13,9 @@ from .config import Config
 from .facts import Facts, build_facts
 from .models import Item
 
-PLATFORMS = ("discord", "telegram", "linkedin", "instagram", "bluesky", "mastodon", "whatsapp")
+PLATFORMS = (
+    "discord", "telegram", "linkedin", "instagram", "bluesky", "mastodon", "whatsapp", "youtube", "instagram_reels",
+)
 SUMMARY_STEPS: tuple[int | None, ...] = (None, 600, 400, 280, 200, 140, 90, 50, 0)
 TITLE_STEPS: tuple[int | None, ...] = (None, 120, 80, 50)
 # (title limit, facts level) tried in order; for each, the summary shrinks step by step first.
@@ -147,6 +149,8 @@ class Renderer:
             return out
         if platform == "whatsapp":
             return text.replace("**", "*")  # WhatsApp bold is a single asterisk
+        if platform == "youtube":
+            return text.replace("**", "").replace("<", "").replace(">", "")  # YouTube refuses < and >
         if platform != "discord":
             return text.replace("**", "")  # no Markdown on LinkedIn/Instagram/Bluesky/Mastodon
         return text

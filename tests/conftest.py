@@ -61,7 +61,11 @@ def write_config(root: Path, overrides: dict) -> None:
     path.write_text(yaml.safe_dump(deep_merge(data, overrides)), encoding="utf-8")
 
 
-ALL_ON = {"platforms": {p: {"enabled": True} for p in ("linkedin", "instagram", "bluesky", "mastodon")}}
+ALL_ON = {
+    "platforms": {
+        p: {"enabled": True} for p in ("linkedin", "instagram", "bluesky", "mastodon", "youtube", "instagram_reels")
+    }
+}
 
 
 @pytest.fixture

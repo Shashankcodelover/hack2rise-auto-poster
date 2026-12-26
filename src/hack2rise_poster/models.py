@@ -24,6 +24,7 @@ class Item:
     url: str
     summary: str
     image_url: str | None = None  # the poster for this item (sheet column image_url / poster)
+    video_url: str | None = None  # the team's own clip for Shorts/Reels (sheet column video_url)
     published: datetime | None = None
     hashtags: list[str] = field(default_factory=list)  # per-item tags (sheet column hashtags)
     # Event facts (optional sheet columns). Unparseable dates keep their text in *_text.
@@ -50,6 +51,10 @@ class Post:
     origin: str = "template"
     problems: list[str] = field(default_factory=list)
     meta: dict[str, str] = field(default_factory=dict)
+    video_path: str | None = None  # the short for YouTube Shorts / Instagram Reels
+    video_title: str = ""  # YouTube title
+    video_tags: list[str] = field(default_factory=list)  # YouTube tags
+    cover_ms: int = 0  # Reels cover frame
 
 
 @dataclass

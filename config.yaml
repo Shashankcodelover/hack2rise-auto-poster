@@ -29,6 +29,16 @@ poster:             # the item's own image (sheet column "poster"/"image_url", o
   max_download_mb: 15
   timeout: 20       # seconds; a slow or broken poster link only means "post without the poster"
 
+video:              # one vertical 1080x1920 MP4 per event, shared by YouTube Shorts and Instagram Reels
+  seconds: 15       # 10-60 for the generated short (hook -> facts -> poster -> call to action)
+  music: auto       # auto = an original track made for each event (no copyright claims); none; or a file path
+  use_clip: true    # sheet column "video": your own clip is reframed to 9:16, branded, loudness-fixed + end card
+  max_clip_seconds: 55
+  clip_overlay: true  # brand + deadline band over your clip; false = only the end card is added
+  max_download_mb: 200
+  download_timeout: 120
+  timeout: 300      # seconds for one ffmpeg run; a failure skips only the video platforms
+
 source:
   type: auto        # auto = sheet_csv if SHEET_CSV_URL is set, else rss (SOURCE_URL)
   top_n: 3          # slot k posts ranked item k of the top 3
@@ -99,6 +109,26 @@ platforms:
     max_chars: 500                  # replaced by the instance's own limit when it can be read
     max_hashtags: 2
     attach_poster: true
+  youtube:                          # Shorts: YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN (docs/SETUP_CHECKLIST.md)
+    enabled: false
+    privacy: public                 # public | unlisted | private. Google keeps uploads private until the free audit
+    category_id: "28"               # Science & Technology
+    made_for_kids: false
+    notify_subscribers: true
+    language: en
+    max_chars: 1500                 # description (YouTube allows 5000 bytes; short ones read better)
+    max_hashtags: 3
+    upload_attempts: 5              # a dropped upload resumes from the last byte Google received
+    upload_timeout: 600
+  instagram_reels:                  # uses the Instagram secrets above; the account must allow Reels publishing
+    enabled: false
+    max_chars: 2200
+    max_hashtags: 2
+    require_url: false
+    share_to_feed: true             # also show the Reel in the profile grid
+    poll_timeout: 300               # Instagram needs time to process a video before it can be published
+    poll_interval: 5
+    upload_timeout: 600
   x:
     enabled: false                  # not built: free X API is too restricted
 

@@ -1,4 +1,4 @@
-"""CLI: run | dry-run | preview | test-credentials | health | token-issued."""
+"""CLI: run | dry-run | preview | test-credentials | health | token-issued | youtube-auth."""
 
 from __future__ import annotations
 
@@ -261,6 +261,14 @@ def cmd_test_credentials(cfg, session: requests.Session | None = None) -> int:
             if visibility and visibility != "public":
                 ok, message = False, message + "; the repository is private, so Instagram cannot fetch the image"
         rows.append((adapter.name, "OK" if ok else "FAIL", redact(message) + note))
+    video_on = [a.name for a in build_adapters(cfg, session, dry_run=True) if a.needs_video and a.flag()]
+    if video_on:
+        from .video import VideoError, ffmpeg_version
+
+        try:
+            rows.append(("video", "OK", f"{ffmpeg_version()[:60]} (for {', '.join(video_on)})"))
+        except VideoError as exc:
+            rows.append(("video", "FAIL", f"{exc} (needed by {', '.join(video_on)})"))
     if env("GEMINI_API_KEY"):
         try:
             rows.append(("gemini", *_check_gemini(cfg, session)))
@@ -292,11 +300,11 @@ def cmd_test_credentials(cfg, session: requests.Session | None = None) -> int:
     return 1 if any(status == "FAIL" for _, status, _ in rows) else 0
 
 
-def cmd_preview(cfg, out: str | None, source_file: str | None, use_ai: bool) -> int:
+def cmd_preview(cfg, out: str | None, source_file: str | None, use_ai: bool, videos: bool | None = None) -> int:
     from .preview import build_preview
 
     try:
-        page = build_preview(cfg, Path(out) if out else None, source_file=source_file, use_ai=use_ai)
+        page = build_preview(cfg, Path(out) if out else None, source_file=source_file, use_ai=use_ai, videos=videos)
     except SourceError as exc:
         log.error("source failed: %s", redact(exc))
         return 1
@@ -321,6 +329,33 @@ def cmd_token_issued(cfg, platform: str, when: str | None) -> int:
 # ---------------------------------------------------------------- entry point
 
 
+def cmd_youtube_auth() -> int:
+    """Print a YT_REFRESH_TOKEN for the GitHub secret. Run once on your own computer (it opens a browser)."""
+    import getpass
+
+    from .youtube_auth import AuthError, get_refresh_token
+
+    client_id = env("YT_CLIENT_ID") or input("YT_CLIENT_ID (OAuth client ID, ends in .apps.googleusercontent.com): ")
+    client_secret = env("YT_CLIENT_SECRET") or getpass.getpass("YT_CLIENT_SECRET (hidden while you paste): ")
+    if not client_id.strip() or not client_secret.strip():
+        print("Both values are needed: Google Cloud -> APIs & Services -> Credentials -> your Desktop app client.")
+        return 2
+    try:
+        token = get_refresh_token(client_id.strip(), client_secret.strip())
+    except AuthError as exc:
+        print(f"\nNot finished: {exc}")
+        return 1
+    except requests.RequestException as exc:
+        print(f"\nNetwork error while talking to Google: {redact(exc)}")
+        return 1
+    print("\nSigned in. Save this as the GitHub secret YT_REFRESH_TOKEN (Settings -> Secrets and variables -> "
+          "Actions -> New repository secret), then delete it from this window:\n")
+    print(token)
+    print("\nKeep it private: it lets the bot upload to your channel. Revoke it any time at "
+          "myaccount.google.com/permissions.\n")
+    return 0
+
+
 def _add_run_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--slot", type=int, default=1, help="1-3: which ranked item to post")
     parser.add_argument("--platforms", default="", help="comma list (e.g. discord,telegram); empty = all")
@@ -339,15 +374,21 @@ def main(argv: list[str] | None = None) -> int:
     preview_parser.add_argument("--source-file", default=None, help="local RSS/CSV file instead of the configured URL")
     preview_parser.add_argument("--out", default=None, help="output folder (default: preview/)")
     preview_parser.add_argument("--ai", action="store_true", help="ask Gemini as a live run would (needs the key)")
+    preview_parser.add_argument("--video", dest="videos", action="store_true", default=None,
+                                help="also make each slot's Shorts/Reels video (default: when a video platform is on)")
+    preview_parser.add_argument("--no-video", dest="videos", action="store_false", help="skip the videos")
     preview_parser.add_argument("-v", "--verbose", action="store_true")
     sub.add_parser("test-credentials", help="check every configured platform without posting")
     sub.add_parser("health", help="token expiry warnings + heartbeat")
     token_parser = sub.add_parser("token-issued", help="record when you created a LinkedIn/Instagram token")
     token_parser.add_argument("platform", choices=[p for p, _ in TOKEN_SECRETS])
     token_parser.add_argument("date", nargs="?", help="YYYY-MM-DD (default today)")
+    sub.add_parser("youtube-auth", help="one-time YouTube sign-in on your computer: prints YT_REFRESH_TOKEN")
     args = parser.parse_args(argv)
 
     setup_logging(getattr(args, "verbose", False))
+    if args.command == "youtube-auth":  # needs no config.yaml: runs anywhere the package is installed
+        return cmd_youtube_auth()
     cfg: Config | None = None
     try:
         cfg = load_config()
@@ -355,7 +396,7 @@ def main(argv: list[str] | None = None) -> int:
             dry = args.command == "dry-run" or args.dry_run
             return run(cfg, slot=args.slot, dry_run=dry, platforms=args.platforms, source_file=args.source_file)
         if args.command == "preview":
-            return cmd_preview(cfg, args.out, args.source_file, args.ai)
+            return cmd_preview(cfg, args.out, args.source_file, args.ai, args.videos)
         if args.command == "test-credentials":
             return cmd_test_credentials(cfg)
         if args.command == "health":
@@ -373,7 +414,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def _alert(cfg: Config | None, args: argparse.Namespace, text: str) -> None:
     """Best-effort owner alert for a run that could not finish. Never raises; silent in dry runs."""
-    dry = args.command in ("dry-run", "token-issued", "preview") or getattr(args, "dry_run", False)
+    dry = args.command in ("dry-run", "token-issued", "preview", "youtube-auth") or getattr(args, "dry_run", False)
     if cfg is None or dry:
         return
     try:

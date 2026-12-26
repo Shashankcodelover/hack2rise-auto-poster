@@ -18,7 +18,8 @@ flowchart TD
     D -- no --> P
     E --> P["Download the poster once<br/>(broken link → text-only)"]
     P --> F["Write one post per platform<br/>Gemini (free) → check facts and rules → else template"]
-    F --> H["Publish with the poster:<br/>Discord · Telegram · LinkedIn · Instagram · Bluesky · Mastodon"]
+    F --> V["Make one 15 s vertical video<br/>(only if Shorts or Reels is on)"]
+    V --> H["Publish with the poster or video:<br/>Discord · Telegram · LinkedIn · Instagram · Bluesky · Mastodon<br/>YouTube Shorts · Instagram Reels"]
     H --> I["📲 WhatsApp-ready message<br/>to your Telegram"]
     I --> J["Save what was posted<br/>state/posted_log.json → commit"]
     H -. any failure .-> K["❌ Alert to your Telegram<br/>(other platforms still post)"]
@@ -52,6 +53,7 @@ GitHub's scheduler can start a few minutes late. That is normal and nothing is l
 | **No-AI post layouts** | `memory/templates/<platform>.j2` | Optional |
 | **Call to action, tagline, colours, hashtags** | `config.yaml` → `brand` | Optional |
 | **Site link** | `config.yaml` → `brand.site_url`, or the `SITE_URL` variable | When the domain changes |
+| **Your own clip** (optional) | sheet column `video_url`, for Shorts and Reels | Per event; empty = the video is generated |
 
 ### The sheet
 
@@ -270,6 +272,65 @@ Teams of 6 can register for the college-level round. Winners get ₹1,00,000 per
 #SIH2026 #Hack2Rise
 ```
 
+### YouTube Shorts: one 15 s vertical video, with title, description and search tags
+The video (`docs/sample-short.jpg` shows four moments of it) opens on the countdown and title, shows the facts
+as tiles, then the poster (or the summary), and ends on "Register now" with the site and the deadline. It has an
+original music track made for the event, so there are no copyright claims. If the sheet row has a `video_url`, that
+clip is used instead: reframed to 9:16, branded, loudness-corrected, with the "Register now" card at the end.
+
+Title (YouTube allows 100 characters; facts are added only while they fit):
+```text
+Smart India Hackathon 2026: internal round registrations open | Closes Sun, 20 Dec
+```
+Search tags (15 tags; YouTube allows 500 characters in all):
+```text
+Hack2Rise, SIH2026, Smart India Hackathon 2026: internal round registrations, hackathon, hackathon india, offline hackathon, hackathon Bengaluru, Ministry of Education, student hackathon, hackathons for students, college hackathon, coding competition, hackathon 2027, engineering students, tech events india
+```
+Description (`#Shorts` is always added; links are clickable in YouTube descriptions):
+```text
+Smart India Hackathon 2026: internal round registrations open
+
+Teams of 6 can register for the college-level round. Winners get ₹1,00,000 per problem.
+
+⏳ Registration closes: Sun, 20 Dec, 11:59 PM IST (closes in 8 days)
+📅 Event: Sat, 9 Jan 2027
+🏆 Prizes: ₹1,00,000 per problem statement
+📍 Offline · Bengaluru
+👥 Team: up to 6 members
+🏢 By: Ministry of Education
+
+🔗 Register: https://hack2rise.tech/hackathons/sih-2026
+
+Check it against your CIE timetable before you register: https://hack2rise.tech
+
+🔔 Subscribe to Hack2Rise for more hackathon picks.
+
+#SIH2026 #Hack2Rise #Shorts
+```
+Uploads stay **private** until Google's free API audit passes (the README explains it); the run says so each time.
+
+### Instagram Reels: the same video, with the Instagram caption
+```text
+Today's #1 pick on Hack2Rise 🎬
+
+Smart India Hackathon 2026: internal round registrations open
+
+Teams of 6 can register for the college-level round. Winners get ₹1,00,000 per problem.
+
+⏳ Registration closes: Sun, 20 Dec, 11:59 PM IST (closes in 8 days)
+📅 Event: Sat, 9 Jan 2027
+🏆 Prizes: ₹1,00,000 per problem statement
+📍 Offline · Bengaluru
+👥 Team: up to 6 members
+🏢 By: Ministry of Education
+
+🔗 Register: link in bio
+🎯 Hack2Rise: Check it against your CIE timetable before you register
+💾 Save this and send it to your hackathon squad.
+
+#SIH2026 #Hack2Rise
+```
+
 ### Bluesky: 300 characters, one compact facts line, clickable link and tags
 ```text
 Smart India Hackathon 2026: internal round registrations open
@@ -349,7 +410,7 @@ then the title is shortened. The event link is never dropped.
 |---|---|---|
 | **0. Code** | Push to GitHub, open **Actions** | `ci` is green ✅ |
 | **1. Credentials** | Run workflow → `mode = check` | ✅ for each configured platform, Gemini, the sheet and today's posters; ❌ rows say what to fix |
-| **2. Preview** | Same `mode = check` run → download **post-preview** | `index.html`: every post for the 3 slots on every platform (AI text if the key works), the Instagram cards, and the events skipped because registration closed. Nothing posted. |
+| **2. Preview** | Same `mode = check` run → download **post-preview** | `index.html`: every post for the 3 slots on every platform (AI text if the key works), the Instagram cards, each slot's Shorts/Reels video with its YouTube title and tags (when either is on), and the events skipped because registration closed. Nothing posted. |
 | **2b. Dry run** | Run workflow → `mode = post`, `dry_run = true` | `[dry-run] <platform> payload …` with the exact payload for every enabled platform. Nothing posted. |
 | **3. Real post** | `dry_run = false`, `platforms = discord,telegram` | The posts appear. `state/posted_log.json` gets new lines ("chore: state [skip ci]"). |
 | **4. WhatsApp relay** | Same with `platforms = whatsapp` | "📲 WhatsApp ready" in your Telegram; the button opens WhatsApp with the text typed |
@@ -374,6 +435,9 @@ then the title is shortened. The event link is never dropped.
 | Each platform | exact URL, headers and body; success, 401, 429-wait-then-retry, 5xx; Telegram admin check; Mastodon scopes |
 | Safety | one platform failing never stops the others; you get an alert; a second run never double-posts; no token ever in logs |
 | Card | 1080×1080 JPEG under 8 MB with bundled fonts; still renders if the fonts are missing |
+| Video | a real 1080×1920 H.264/AAC MP4 of the right length; the countdown never shows a wrong number; your own clip is reframed and gets the end card; a broken clip falls back to the generated video; a video failure skips only YouTube and Reels |
+| YouTube | title, tags and description within YouTube's limits; resumable upload that continues from the last byte after a dropped connection; "private until audit", expired sign-in, quota and channel errors each explained |
+| Reels | container, direct upload, waiting for processing, publish; processing errors explained |
 | Repo | every secret the code reads is in `.env.example` and passed by the workflow; schedules and slots are right |
 
 **Every day on GitHub:** each run has a summary table: platform, ✅ ok / ⏭️ skipped / ❌ failed, and whether AI or a
@@ -386,7 +450,8 @@ template wrote it. Once Telegram is set up, **silence is good news:** you only h
 > Hack2Rise promotes events automatically. Three times a day a free GitHub Action reads our events sheet, skips
 > anything whose registration has closed, and posts the next event to Discord, Telegram, LinkedIn, Instagram,
 > Bluesky and Mastodon with its poster, deadline countdown, prizes, mode, city and team size, plus a link to check
-> it against your exam timetable on Hack2Rise. WhatsApp gets a one-tap forward. It never posts the same event twice
+> it against your exam timetable on Hack2Rise. It also makes a 15-second video of each event for YouTube Shorts
+> and Instagram Reels. WhatsApp gets a one-tap forward. It never posts the same event twice
 > and never makes up a prize or date. **To change what gets posted, edit the sheet.** Cost: ₹0.
 
 ---
@@ -396,4 +461,5 @@ template wrote it. Once Telegram is set up, **silence is good news:** you only h
 - **WhatsApp** needs your one tap (there is no free official API).
 - **LinkedIn tokens** must be renewed by hand about every 60 days (you are warned 1 to 2 weeks before).
 - **X/Twitter** is not supported (the free X API is too limited).
+- **YouTube Shorts** arrive private until Google's free API audit is approved (one form, once).
 - Times are written in the time zone in `config.yaml` (`Asia/Kolkata`).

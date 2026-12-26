@@ -1,0 +1,23 @@
+{% if urgent %}⏰ Closing soon: {% endif %}{{ item.title }}
+{% if summary %}
+
+{{ summary }}
+{% endif %}
+{% if fact_lines %}
+
+{% for emoji, text in fact_lines %}
+{{ emoji }} {{ text }}
+{% endfor %}
+{% endif %}
+
+🔗 {{ link_label }}: {{ item.url }}
+{% if brand.site_url %}
+
+{{ cta }}: {{ brand.site_url }}
+{% endif %}
+
+🔔 Subscribe to {{ brand.name }} for more {{ "hackathon picks" if is_event else "student picks" }}.
+{% if hashtag_line %}
+
+{{ hashtag_line }} #Shorts
+{% endif %}

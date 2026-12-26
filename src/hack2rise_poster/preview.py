@@ -1,8 +1,9 @@
 """Preview: one HTML page with every post for each of today's slots, on every platform. Posts nothing.
 
 Uses exactly the code a live run uses (same source, same closed-event filter, same templates, same
-validation, same card), so what the page shows is what would go out. Needs no keys: without
+validation, same card, same video), so what the page shows is what would go out. Needs no keys: without
 --ai (or without GEMINI_API_KEY) the template text is shown, which is also what a run without AI posts.
+When a video platform is on (or with --video) each slot's Shorts/Reels video is made and shown too.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from .config import Config, install_redaction, redact
 from .facts import build_facts, open_items
 from .models import Item, Post
 from .render import Renderer
-from .runner import build_adapters, build_posts, load_style_guide
+from .runner import attach_video, build_adapters, build_posts, load_style_guide
 from .state import State
 from .validate import parse_banned_phrases
 
@@ -46,6 +47,8 @@ class SlotPreview:
     card: str | None = None  # file name inside the preview folder
     limits: dict[str, int] = field(default_factory=dict)
     posted: list[str] = field(default_factory=list)
+    video: str | None = None  # file name inside the preview folder
+    video_note: str = ""
 
 
 def _platforms(cfg: Config, session: requests.Session) -> list[Adapter]:
@@ -61,8 +64,12 @@ def build_preview(
     use_ai: bool = False,
     session: requests.Session | None = None,
     now: datetime | None = None,
+    videos: bool | None = None,
 ) -> Path:
-    """Write <out_dir>/index.html (+ cards/) and return the path of index.html."""
+    """Write <out_dir>/index.html (+ cards/, videos/) and return the path of index.html.
+
+    videos=None makes the videos when a video platform (youtube, instagram_reels) is enabled in config.yaml.
+    """
     install_redaction()
     session = session or make_session()
     now = now or datetime.now(UTC)
@@ -79,6 +86,8 @@ def build_preview(
     writer = AIWriter(cfg, style, session, now) if use_ai else _TemplatesOnly()
     state = State(cfg.root)
     with_poster_default = bool(cfg.get("poster.enabled", True))
+    if videos is None:
+        videos = any(a.needs_video and a.flag() for a in adapters)
 
     slots: list[SlotPreview] = []
     for slot in range(1, top_n + 1):
@@ -90,7 +99,12 @@ def build_preview(
             preview.posts = build_posts(
                 cfg, item, slot, adapters, Renderer(cfg, now), writer, banned, with_poster  # type: ignore[arg-type]
             )
+            for adapter in adapters:  # YouTube title, tags and #Shorts, exactly as a live run sets them
+                if adapter.needs_video and adapter.name in preview.posts:
+                    attach_video(cfg, adapter, preview.posts[adapter.name], item, None, "", True, now)
             preview.posted = [a.name for a in adapters if state.is_posted(item.id, a.name)]
+            if videos:
+                preview.video, preview.video_note = _make_video(cfg, item, slot, out_dir, session, now)
             try:  # always drawn: shown when there is no poster, and when the poster link fails to load
                 preview.card = make_card(item, cfg, out_dir / "cards", now=now).name
             except Exception as exc:  # the page still shows the text
@@ -101,6 +115,21 @@ def build_preview(
     page.write_text(render_page(cfg, slots, closed, adapters, now, use_ai), encoding="utf-8")
     log.info("preview written: %s", page)
     return page
+
+
+def _make_video(
+    cfg: Config, item: Item, slot: int, out_dir: Path, session: requests.Session, now: datetime
+) -> tuple[str | None, str]:
+    from .video import VideoError, make_video, poster_for_video
+
+    path = out_dir / "videos" / f"slot{slot}.mp4"
+    try:
+        video = make_video(item, cfg, path, poster=poster_for_video(item, cfg, session), session=session, now=now)
+    except VideoError as exc:
+        log.warning("video for slot %d not made: %s", slot, exc)
+        return None, f"The video could not be made: {redact(exc)}"
+    source = "the row's own clip, improved" if video.source == "clip" else "generated from the event facts"
+    return f"videos/{path.name}", f"{video.seconds:.0f} s, {video.size_bytes // 1024} KB, {source}"
 
 
 # ---------------------------------------------------------------- html
@@ -123,7 +152,8 @@ gap:14px;margin-top:18px}.post{background:var(--card);border:1px solid var(--lin
 .post h3{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;gap:8px}
 .meta{font-weight:400;color:var(--soft);font-size:12px}pre{white-space:pre-wrap;word-wrap:break-word;margin:0;
 font:14px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--text)}
-.bad{border-color:var(--pop)}.problem{color:var(--pop);font-size:13px;margin-top:8px}.note{color:var(--warn)}
+.video{display:flex;gap:18px;align-items:flex-start;margin-top:16px}.video video{width:220px;border-radius:14px;
+flex:none;background:#000}.bad{border-color:var(--pop)}.problem{color:var(--pop);font-size:13px;margin-top:8px}.note{color:var(--warn)}
 a{color:var(--accent)}ul{color:var(--soft)}
 @media(max-width:700px){.head{flex-direction:column}.head img{width:100%}}
 """
@@ -187,8 +217,17 @@ def render_page(
             f'{_e(item.title)}</div><div class="facts">{fact_line}</div>'
             f'<p><a href="{_e(item.url)}" rel="noopener">{_e(item.url)}</a></p>{posted}'
             f'<p class="facts">Instagram image: {"the event poster" if item.image_url else "the generated card"}'
-            "</p></div></div><div class=\"grid\">"
+            "</p></div></div>"
         )
+        if sp.video:
+            parts.append(
+                f'<div class="video"><video src="{_e(sp.video)}" controls playsinline preload="metadata"></video>'
+                f'<div><b>Shorts / Reels video</b><p class="facts">{_e(sp.video_note)}</p>'
+                "<p class=\"facts\">The same file goes to YouTube Shorts and Instagram Reels.</p></div></div>"
+            )
+        elif sp.video_note:
+            parts.append(f'<p class="note">{_e(sp.video_note)}</p>')
+        parts.append('<div class="grid">')
         for name, post in sp.posts.items():
             shown = post.text
             if name == "telegram":  # Telegram renders its HTML: show the text a reader sees
@@ -196,6 +235,8 @@ def render_page(
             limit = sp.limits.get(name)
             count = f"{len(post.text)}/{limit}" if limit else str(len(post.text))
             problems = "".join(f"<div class=\"problem\">⚠ {_e(p)}</div>" for p in post.problems)
+            if post.video_title:  # YouTube: the title and tags are part of what goes out
+                shown = f"TITLE: {post.video_title}\nTAGS: {', '.join(post.video_tags)}\n\n{shown}"
             parts.append(
                 f'<div class="post{" bad" if post.problems else ""}"><h3>{_e(name)}'
                 f'<span class="meta">{_e(post.origin)} · {count} chars</span></h3>'

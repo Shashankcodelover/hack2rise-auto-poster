@@ -57,8 +57,21 @@ Add the secrets, then set `enabled: true` for the platform in `config.yaml` and 
 | Instagram auto-refresh | `GH_PAT` (fine-grained, **Secrets: Read and write** on this repo) | your choice |
 | Bluesky | `BLUESKY_HANDLE`, `BLUESKY_APP_PASSWORD` (an App Password, never your login password) | never |
 | Mastodon | `MASTODON_INSTANCE` (e.g. `mastodon.social`), `MASTODON_ACCESS_TOKEN` (scopes `write:statuses write:media`) | never |
+| YouTube Shorts | `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN` (steps below) | never, once the app is *In production* |
+| Instagram Reels | nothing new: the Instagram secrets above | as Instagram |
 
 Run `mode = check` again after adding any of them.
+
+**YouTube Shorts, once (about 15 minutes; full steps in the README's YouTube section):**
+
+- [ ] console.cloud.google.com → new project → **Enable** *YouTube Data API v3*.
+- [ ] OAuth consent screen → External → **Publish app** (status *In production*, or sign-in expires after 7 days).
+- [ ] Create an OAuth client of type **Desktop app** → secrets `YT_CLIENT_ID`, `YT_CLIENT_SECRET`.
+- [ ] On your computer: `pip install -e .` then `python -m hack2rise_poster youtube-auth` → secret `YT_REFRESH_TOKEN`.
+- [ ] `platforms.youtube.enabled: true` → `mode = check` shows your channel.
+- [ ] Send Google's free [YouTube API audit form](https://support.google.com/youtube/contact/yt_api_form): until it
+      passes, uploads arrive **private** (make them public in YouTube Studio meanwhile).
+- [ ] `mode = check` again: the **post-preview** now has each slot's video, title and tags. Watch one.
 
 ## 7. Optional settings
 
@@ -69,6 +82,8 @@ Run `mode = check` again after adding any of them.
 | `CARD_BASE_URL` | secret | you host Instagram cards somewhere other than this public repo |
 | `brand.cta`, `brand.tagline`, `brand.hashtags` | `config.yaml` | you want different wording |
 | `source.date_order: mdy` | `config.yaml` | your sheet writes dates month-first (12/20/2026) |
+| `video.seconds`, `video.music` | `config.yaml` | a longer Short (10–60 s), or no music / your own track |
+| `platforms.youtube.privacy` | `config.yaml` | upload as `unlisted` or `private` instead of `public` |
 
 ## Every 60 days
 

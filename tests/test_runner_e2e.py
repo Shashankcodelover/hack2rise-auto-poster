@@ -15,7 +15,9 @@ from hack2rise_poster.sources import parse_rss
 FEED = str(FIXTURES / "sample_feed.xml")
 TG = f"https://api.telegram.org/bot{FAKE_ENV['TELEGRAM_BOT_TOKEN']}/sendMessage"
 DISCORD = FAKE_ENV["DISCORD_WEBHOOK_URL"] + "?wait=true"
-ALL = ("discord", "telegram", "linkedin", "instagram", "bluesky", "mastodon", "whatsapp")
+ALL = (
+    "discord", "telegram", "linkedin", "instagram", "bluesky", "mastodon", "youtube", "instagram_reels", "whatsapp",
+)
 
 
 @pytest.fixture

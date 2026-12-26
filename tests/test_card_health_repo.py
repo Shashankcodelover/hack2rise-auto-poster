@@ -201,7 +201,8 @@ def test_other_workflows_parse():
 
 def test_templates_exist_for_every_platform():
     names = {p.stem for p in Path(REPO / "memory" / "templates").glob("*.j2")}
-    assert names == {"discord", "telegram", "linkedin", "instagram", "bluesky", "mastodon", "whatsapp"}
+    assert names == {"discord", "telegram", "linkedin", "instagram", "bluesky", "mastodon", "whatsapp", "youtube",
+                     "instagram_reels"}
 
 
 def test_card_uses_bundled_brand_fonts_and_shows_facts(cfg, event, tmp_path):

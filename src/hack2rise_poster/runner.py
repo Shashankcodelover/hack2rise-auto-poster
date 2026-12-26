@@ -19,14 +19,16 @@ from .adapters.base import SleepFn, make_session
 from .ai import AIWriter
 from .card import PosterError, PosterSet, make_instagram_image, prepare_poster
 from .config import Config, ConfigError, env, install_redaction, redact
-from .facts import open_items
+from .facts import build_facts, open_items
 from .models import Item, Post, Result
 from .notify import Notifier, annotate
 from .render import Renderer
 from .select import select_per_platform
+from .shorts import youtube_description, youtube_tags, youtube_title
 from .sources import SourceError, fetch_items
 from .state import State
 from .validate import PlatformSpec, parse_banned_phrases, spec_for, validate_post
+from .video import VideoError, VideoSet, make_video
 
 log = logging.getLogger("hack2rise_poster")
 
@@ -157,6 +159,60 @@ def attach_poster(adapter: Adapter, post: Post, item: Item, poster: PosterSet | 
         post.image_path = str(poster.small if adapter.name == "bluesky" else poster.standard)
     elif dry_run and item.image_url and adapter.cfg.get("poster.enabled", True):
         post.image_path = item.image_url  # preview only: shows which poster a live run would attach
+
+
+# ---------------------------------------------------------------- short video
+
+
+def get_video(
+    cfg: Config,
+    item: Item,
+    session: requests.Session,
+    dry_run: bool,
+    work_dir: Path,
+    poster: PosterSet | None,
+    now: datetime,
+) -> tuple[VideoSet | None, str]:
+    """Make the item's short once for every video platform. Returns (video, "") or (None, why not)."""
+    if dry_run:
+        return None, "dry run: the video is not made (run `python -m hack2rise_poster preview` to watch it)"
+    try:
+        return make_video(item, cfg, work_dir / f"{item.id}.mp4", poster=poster, session=session, now=now,
+                          work_dir=work_dir), ""
+    except VideoError as exc:
+        log.error("video not made: %s", exc)
+        return None, redact(exc)
+    except Exception as exc:  # last guard: only the video platforms may fail
+        log.error("video not made (unexpected %r)", exc)
+        return None, redact(f"unexpected error: {exc!r}")
+
+
+def attach_video(
+    cfg: Config,
+    adapter: Adapter,
+    post: Post,
+    item: Item,
+    video: VideoSet | None,
+    video_error: str,
+    dry_run: bool,
+    now: datetime,
+) -> str | None:
+    """Give a video platform its MP4 (and YouTube its title and tags). Returns a failure reason, or None."""
+    if not adapter.needs_video:
+        return None
+    if adapter.name == "youtube":
+        facts = build_facts(item, now, cfg.tz())
+        post.video_title = youtube_title(item, facts)
+        post.video_tags = youtube_tags(item, facts, str(cfg.brand.get("name") or "Hack2Rise"))
+        post.text = youtube_description(post.text)
+    if video is not None:
+        post.video_path = str(video.path)
+        post.cover_ms = video.cover_ms
+        return None
+    if dry_run:
+        post.video_path = "(dry run: video not made)"
+        return None
+    return f"video could not be made: {video_error or 'unknown error'}"
 
 
 # ---------------------------------------------------------------- instagram card
@@ -300,12 +356,20 @@ def publish_one(
     sleep: SleepFn,
     poster: PosterSet | None,
     now: datetime,
+    video: VideoSet | None = None,
+    video_error: str = "",
 ) -> Result:
-    """Attach the image and publish one post. Never raises: every problem becomes a 'failed' Result."""
+    """Attach the image or video and publish one post. Never raises: every problem becomes a 'failed' Result."""
     adapter.slot = slot
     attach_poster(adapter, post, item, poster, dry_run)
     if post.problems:
         return Result(adapter.name, "failed", error="post failed validation: " + "; ".join(post.problems))
+    try:
+        reason = attach_video(cfg, adapter, post, item, video, video_error, dry_run, now)
+    except Exception as exc:
+        reason = f"video could not be attached: {exc!r}"
+    if reason:
+        return Result(adapter.name, "failed", error=redact(reason))
     if adapter.name == "instagram":
         try:
             reason = prepare_instagram(cfg, item, post, session, dry_run, sleep, poster, now)
@@ -418,16 +482,21 @@ def run(
             log.info("selected #%d: %s (%s) for %s", item.rank, item.title, item.url,
                      ", ".join(a.name for a in adapters))
             poster: PosterSet | None = None
-            if any(a.wants_poster() or a.name == "instagram" for a in adapters):
+            if any(a.wants_poster() or a.name == "instagram" or a.needs_video for a in adapters):
                 poster = get_poster(cfg, item, session, dry_run, work_dir)
             with_poster = poster is not None or (dry_run and bool(item.image_url) and cfg.get("poster.enabled", True))
             posts.update(
                 build_posts(cfg, item, slot, adapters, Renderer(cfg, now), writer, banned, bool(with_poster))
             )
+            video: VideoSet | None = None
+            video_error = ""
+            if any(a.needs_video for a in adapters):  # made once, after the text, for every video platform
+                video, video_error = get_video(cfg, item, session, dry_run, work_dir, poster, now)
             for adapter in adapters:
                 item_of[adapter.name] = item
                 post = posts[adapter.name]
-                result = publish_one(cfg, adapter, post, item, slot, session, dry_run, sleep, poster, now)
+                result = publish_one(cfg, adapter, post, item, slot, session, dry_run, sleep, poster, now,
+                                     video, video_error)
                 results.append(result)
                 if result.status in ("ok", "failed"):
                     attempted += 1

@@ -34,6 +34,15 @@ FORMAT_NOTES = {
     "bluesky": "Very short and punchy. Must include the item URL. No Markdown. At most 2 hashtags.",
     "mastodon": "Short plain text. Include the item URL. At most 2 hashtags, at the end.",
     "whatsapp": "WhatsApp formatting only: *bold* and _italic_. Include the item URL. No hashtags.",
+    "youtube": (
+        "Description of a YouTube Short (a 15-second vertical video about this item). First line: a hook with "
+        "the most useful fact (the deadline or the prize). Plain text, no Markdown, never the characters < or >. "
+        "Put the item URL on its own line. End with at most 3 hashtags; #Shorts is added automatically."
+    ),
+    "instagram_reels": (
+        "Caption for an Instagram Reel (a 15-second vertical video about this item). Links are not clickable: "
+        "do NOT include any URL; say 'link in bio'. At most 2 hashtags, at the very end."
+    ),
 }
 
 

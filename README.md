@@ -1,7 +1,8 @@
 # Hack2Rise Auto-Poster
 
 Every day at **09:00, 13:00 and 18:00 IST**, GitHub Actions takes the next event from your Hack2Rise
-"top picks" sheet and promotes it on **Discord, Telegram, LinkedIn, Instagram, Bluesky and Mastodon**.
+"top picks" sheet and promotes it on **Discord, Telegram, LinkedIn, Instagram, Bluesky and Mastodon**, and as a
+short vertical video on **YouTube Shorts and Instagram Reels**.
 For **WhatsApp** you get a ready-to-send message in your Telegram with a one-tap *Open in WhatsApp* button.
 
 Each post leads with the event and gives students the facts they need to decide: **when registration closes
@@ -21,7 +22,8 @@ Hack2Rise ("Check it against your CIE timetable before you register").
 ```
 cron (3x/day) -> read Google Sheet (or RSS) -> drop events whose registration closed -> pick the event for the slot
   -> skip what was already posted -> download the poster once -> write posts (Gemini, else templates)
-  -> check length / links / invented facts -> post to each platform (poster attached, text-only if refused)
+  -> check length / links / invented facts -> make one 15 s vertical video if Shorts/Reels are on
+  -> post to each platform (poster or video attached, text-only if refused)
   -> WhatsApp-ready message to your Telegram -> save state -> commit
 ```
 
@@ -29,6 +31,11 @@ cron (3x/day) -> read Google Sheet (or RSS) -> drop events whose registration cl
 
 *The Instagram card made when an event has no poster of its own: `vibrant` (default, left) or `ticket`
 (`card.theme` in `config.yaml`).*
+
+<img src="docs/sample-short.jpg" width="740" alt="Four moments from the 15 second Short: countdown, facts, summary, register">
+
+*The Shorts/Reels video, made for free on the runner: a countdown hook, the event facts, the poster or summary,
+then "Register now". An original music track is generated for each event, so there are no copyright claims.*
 
 **Start here:** [docs/SETUP_CHECKLIST.md](docs/SETUP_CHECKLIST.md) is a tick-list of every step and secret.
 [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) explains the whole flow with real example posts.
@@ -64,6 +71,7 @@ Copy [`docs/SHEET_TEMPLATE.csv`](docs/SHEET_TEMPLATE.csv) into a Google Sheet (*
 | `prize` | | `₹1,00,000 per problem statement` | Copied exactly, never rounded. |
 | `organizer` | | `Ministry of Education` | |
 | `hashtags` | | `SIH2026` | The event's own tag; `#Hack2Rise` is added automatically. |
+| `video_url` | | `https://drive.google.com/file/d/…/view` | Optional clip of your own for Shorts/Reels (see below). Empty = a video is generated from the facts. |
 
 - **Dates:** `20/12/2026` is read day-first (India). Also accepted: `2026-12-20`, `20 Dec 2026`, `Dec 20, 2026`,
   `20-12-2026 6:30 PM`, `11:59 PM, 20 Dec 2026`. A date without a time means 11:59 PM IST that day. A value
@@ -124,6 +132,51 @@ Needs only `TELEGRAM_BOT_TOKEN` + `TELEGRAM_OWNER_CHAT_ID`.
 - **Token lasts 60 days.** The health check warns 1 to 2 weeks before. Optional auto-refresh (Instagram Login tokens only):
   a fine-grained GitHub token with **Secrets: Read and write** on this repo → secret `GH_PAT`.
 - If posting fails with *Page Publishing Authorization*, complete PPA for the linked Facebook Page in Meta Business Suite.
+
+### YouTube Shorts
+Free. Takes about 15 minutes, once. You need the Google account that owns the Hack2Rise YouTube channel.
+1. [console.cloud.google.com](https://console.cloud.google.com) → **New project** (e.g. `hack2rise-poster`).
+   **APIs & Services → Library** → search **YouTube Data API v3** → **Enable**.
+2. **OAuth consent screen** (shown as *Google Auth Platform* in newer consoles) → **Get started** → app name `Hack2Rise
+   poster`, your email → audience **External** → create. Under **Audience**, click **Publish app** so the status
+   is **In production**. If it stays in *Testing*, Google expires the sign-in after 7 days and uploads stop.
+3. **Clients** (or **Credentials → Create credentials → OAuth client ID**) → application type **Desktop app** →
+   create → copy the **Client ID** and **Client secret**: secrets `YT_CLIENT_ID` and `YT_CLIENT_SECRET`.
+4. On your own computer (once): clone this repo, then
+   ```bash
+   python -m venv .venv
+   .venv\Scripts\activate          # Windows (macOS/Linux: source .venv/bin/activate)
+   pip install -e .
+   python -m hack2rise_poster youtube-auth
+   ```
+   Paste the client ID and secret when asked. A browser opens: pick the channel's account. Google warns that the app
+   is unverified because it is your own: **Advanced → Go to Hack2Rise poster** → allow. The terminal prints the
+   refresh token: secret `YT_REFRESH_TOKEN`.
+5. `config.yaml` → `platforms.youtube.enabled: true`. Run `mode = check`: the YouTube row shows the channel name.
+- **Uploads stay private until Google's free audit.** Google makes every video uploaded through a new, unaudited
+  API project private. The bot tells you when this happens. To publish publicly, send the free
+  [YouTube API audit form](https://support.google.com/youtube/contact/yt_api_form) (say: "uploads our own event
+  Shorts to our own channel, 3 a day"). Until then you can make each Short public in YouTube Studio with one click.
+- **What it uploads:** title `Event name | Closes Sun, 20 Dec | Prize …` (YouTube's 100-character limit), the
+  description with the register link, up to 3 hashtags plus `#Shorts`, and search tags (event, city, mode,
+  organiser, "hackathon india"…) within YouTube's 500-character limit. Category *Science & Technology*, not made for kids.
+- **Quota:** 3 uploads a day fit in YouTube's free daily API quota with room to spare. If it ever runs out, the
+  error says so and the next run (after midnight Pacific time, early afternoon IST) catches up.
+- Never expires while the app is *In production*. Revoke it any time at myaccount.google.com/permissions.
+
+### Instagram Reels
+Uses the **same secrets as Instagram** above; nothing new to create. `config.yaml` →
+`platforms.instagram_reels.enabled: true`. The video is uploaded straight from the runner (Instagram's resumable
+upload), so it works even if the repo is private. The caption is the Instagram one with "link in bio"; the cover is
+the moment the countdown and title are on screen. `share_to_feed: true` also shows it in your profile grid.
+
+### Your own clip (optional, for Shorts and Reels)
+Put a link in the sheet's `video_url` column (`video`, `clip` or `reel` also work): a direct `.mp4` link, or a Google
+Drive file shared as **Anyone with the link**. The bot then improves it instead of generating a video: it fits it to
+9:16 over a blurred copy of itself (no black bars), sharpens it, adds the Hack2Rise and deadline band at the top,
+sets the loudness to what YouTube and Instagram expect (adds the music if the clip is silent), keeps up to 55 s
+and ends with a 3.5 s "Register now" card. A clip that cannot be used (not public, not a video, under 3 s) is
+reported in the log and the generated video is posted instead, so nothing is missed.
 
 ### Bluesky
 Settings → **Privacy and security → App passwords → Add** → secrets `BLUESKY_HANDLE` (e.g. `hack2rise.bsky.social`)
@@ -196,6 +249,11 @@ pytest -q && ruff check .
 | `Source failed` | Re-publish the sheet as CSV, check `SHEET_CSV_URL`. |
 | `poster not used (…): posting text only` | The `image_url` is not a direct, public image link. Posts still went out. |
 | Instagram `repository is private` | Make the repo public (or host cards elsewhere and set `CARD_BASE_URL`). |
+| YouTube: `YT_REFRESH_TOKEN was revoked or has expired` | The consent screen is still in *Testing*: **Publish app** (YouTube step 2), run `youtube-auth` again, update `YT_REFRESH_TOKEN`. |
+| YouTube: `uploaded as private` | Normal until Google's free audit passes (YouTube section). Make it public in YouTube Studio meanwhile. |
+| YouTube: `free daily quota is used up` | Nothing to do: the next run after midnight Pacific time uploads it. |
+| `video not made: …` | Only YouTube and Reels are skipped; every other platform still posted. The message says why (usually the clip link). |
+| `the row's video_url could not be used (…)` | Your `video_url` is not a public video file. The generated video was posted instead. |
 | `Commit state` step fails to push | Settings → Actions → General → Workflow permissions → Read and write; no branch protection on `main`. |
 | Scheduled runs stopped | GitHub pauses schedules after 60 days without activity; the weekly heartbeat prevents it. |
 | Posts arrive a few minutes late | Normal: GitHub's scheduler can start late. Nothing is lost. |
@@ -214,10 +272,14 @@ pytest -q && ruff check .
 - **Token expiry** is tracked from the first day the poster sees a token (a short fingerprint, never the token itself).
 - **Fonts:** the card uses Gabarito, Newsreader and IBM Plex, bundled under the SIL Open Font License
   (`src/hack2rise_poster/fonts/`). Characters Gabarito lacks (such as ₹) are drawn from IBM Plex automatically.
+- **Video:** drawn frame by frame with Pillow and encoded by the static ffmpeg that ships in the `imageio-ffmpeg`
+  wheel (H.264 + AAC, 1080×1920, 30 fps, about 2–3 MB for 15 s), so nothing has to be installed on the runner. Made
+  once per event and shared by YouTube and Reels; it takes about 10 seconds. Nothing important is drawn in the
+  bottom fifth, where the apps put their buttons and caption.
 - **Card cleanup:** cards in `docs/cards/` accumulate (~130 KB each, only for events without a poster). Delete old ones anytime.
 
 ## What only your real accounts can confirm
 
 Everything is covered by mocked tests that replay each API's real request and response shapes (no network). Only
 your accounts can confirm: that each token has the right permissions, whether your Meta app or Page needs review or
-PPA, and that Instagram can fetch the public image URL. `mode = check` plus one `dry_run = false` run confirms all of it.
+PPA, that Instagram can fetch the public image URL, and when Google's audit lets Shorts go public. `mode = check` plus one `dry_run = false` run confirms all of it.

@@ -76,6 +76,13 @@ class InstagramAdapter(Adapter):
         if not container:
             raise PublishError(f"Instagram returned no container id ({short_body(created)})")
 
+        return self._wait_and_publish(
+            base, user, token, str(container),
+            f"{FETCH_HINT}; the image must be a public JPEG under 8 MB with an aspect ratio between 4:5 and 1.91:1",
+        )
+
+    def _wait_and_publish(self, base: str, user: str, token: str, container: str, error_hint: str) -> str:
+        """Poll the container until Instagram has processed it, then publish it (exactly once)."""
         timeout = float(self.settings.get("poll_timeout", 60))
         interval = float(self.settings.get("poll_interval", 2))
         waited = 0.0
@@ -88,8 +95,7 @@ class InstagramAdapter(Adapter):
                 return str(container)
             if code in ("ERROR", "EXPIRED"):
                 detail = info.get("status") or ""
-                raise PublishError(f"Instagram container {code} {detail}: {FETCH_HINT}; the image must be a "
-                                   "public JPEG under 8 MB with an aspect ratio between 4:5 and 1.91:1")
+                raise PublishError(f"Instagram container {code} {detail}: {error_hint}")
             if waited >= timeout:
                 raise PublishError(f"Instagram container not ready after {int(timeout)} s (status {code})")
             self.sleep(interval)
